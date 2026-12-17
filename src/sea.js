@@ -1,0 +1,74 @@
+// Decorados y travesía: balsa, mar, tormenta, flota, costa de la Florida, multitud y velas.
+import * as THREE from 'three';
+import { box, cyl, ball, merge, paint, rnd, pick, clamp } from './world.js';
+import { bust } from './actors.js';
+const hyp = Math.hypot, mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: 2 });
+export const SEA_Y = -2.4;
+export const wave = (x, z, t, a) => a * (Math.sin(x * .09 + t * 1.1) * .5 + Math.sin(z * .13 + t * 1.4 + x * .04) * .5);
+
+function raftGeo(gente) {
+  const g = []; for (const x of [-1.05, 1.05]) for (const z of [-1.45, 0, 1.45]) g.push(paint(new THREE.TorusGeometry(.5, .23, 8, 18).rotateX(Math.PI / 2).translate(x, -.12, z), '#1d1f22'));
+  for (let i = -4; i <= 4; i++) g.push(box(.3, .09, 3.9 + (i % 3) * .18, i * .34, .16, 0, ['#8a6a44', '#75583a', '#9a7a52'][(i + 9) % 3])); for (const z of [-1.5, 0, 1.5]) g.push(box(3, .09, .2, 0, .24, z, '#5f4730'));
+  for (const x of [-1.3, 1.3]) for (const z of [-1.5, 1.5]) g.push(paint(new THREE.TorusGeometry(.13, .03, 6, 12).rotateY(Math.PI / 2).translate(x, .2, z), '#cdb98a'));
+  g.push(cyl(.05, .07, 3.1, 0, 1.75, .25, '#6b5238', 8), cyl(.03, .03, 2.1, 0, 2.9, .25, '#6b5238', 6).rotateZ(0)); const s = new THREE.PlaneGeometry(1.9, 1.75, 6, 6), p = s.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, .3 * Math.cos(p.getX(i) * 1.5) * Math.cos(p.getY(i) * 1.4)); s.translate(0, 2.2, .3); s.computeVertexNormals(); g.push(paint(s, '#e6dcc4'), box(.5, .45, .02, .35, 2.3, .56, '#7fa3c4'), box(.4, .35, .02, -.5, 1.8, .5, '#c98a7a'), box(1.95, .05, .05, 0, 3.07, .3, '#6b5238'));
+  g.push(cyl(.17, .17, .5, 1.1, .5, -1.5, '#3b78b5', 12), cyl(.17, .17, .5, -1.1, .5, -1.6, '#e6e2d6', 12), box(.07, .05, 2.3, 1.35, .33, .2, '#a5804f'));
+  if (gente) for (const [x, z] of [[-.7, .9], [.7, .7], [-.6, -.8], [.6, -1]]) if (rnd() > .25) g.push(bust(x, .55, z, { arms: false, hat: rnd() > .7 })); return merge(g);
+}
+export function makeSea(ctx) {
+  const { scene, people, G, me, pool, world } = ctx, M = (g, m = mat) => { const o = new THREE.Mesh(g, m); o.visible = false; scene.add(o); return o; };
+  const raft = new THREE.Group(); raft.add(new THREE.Mesh(raftGeo(false), mat)); raft.visible = false; raft.children[0].castShadow = raft.children[0].receiveShadow = true; scene.add(raft); const lamp = new THREE.PointLight('#ffb765', 0, 16, 1.4); lamp.position.set(0, 1.7, -1.2); raft.add(lamp);
+  const flota = Array.from({ length: 16 }, (_, i) => { const m = M(raftGeo(true)); m.p = [-70 + (i % 6) * 26 + rnd() * 14, -165 - Math.floor(i / 6) * 34 - rnd() * 18]; return m; }), sola = M(raftGeo(false));
+  // costa de la Florida
+  const fl = new THREE.Group(); fl.visible = false; scene.add(fl);
+  { const s = new THREE.PlaneGeometry(460, 150, 90, 40).rotateX(-Math.PI / 2).translate(0, 0, -1055), p = s.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), d = -994 + Math.sin(x * .06) * 3 + Math.sin(x * .17) - p.getZ(i); p.setY(i, clamp(d * .22 - 2.9, -4, Math.min(.02, d * .02 - .1))); } s.computeVertexNormals(); const o = new THREE.Mesh(paint(s, '#ead9b0'), mat); o.receiveShadow = true; fl.add(o);
+    const g = [], palma = (x, z, h) => { for (let k = 0; k < 6; k++) g.push(cyl(.17, .2, h / 6 + .1, x + k * k * .05, (k + .5) * h / 6, z, '#a8977c', 7)); const X = x + 1.4; for (let i = 0; i < 12; i++) { const q = new THREE.PlaneGeometry(.75, 3.2, 1, 5).translate(0, 1.6, 0), r = q.attributes.position; for (let j = 0; j < r.count; j++) { const t = r.getY(j) / 3.2; r.setX(j, r.getX(j) * Math.sin(.3 + t * 2.6)); r.setZ(j, -t * t * 1.7); } q.rotateX(1.1); q.rotateY(i * 2.399); q.translate(X, h + .1, z); q.computeVertexNormals(); g.push(paint(q, i % 2 ? '#3f7a36' : '#548f42')); } };
+    for (let i = 0; i < 26; i++) palma(-150 + i * 12 + rnd() * 6, -1016 - rnd() * 22, 6 + rnd() * 3); for (let i = 0; i < 5; i++) { const x = -60 + i * 31; g.push(box(2.4, 2, 2.2, x, 2.2, -1012, pick(['#f28bb0', '#7fd0c8', '#f5d27a'])), box(2.9, .2, 2.8, x, 3.3, -1012, '#fff')); for (const a of [-1, 1]) for (const b of [-1, 1]) g.push(box(.14, 1.3, .14, x + a, .6, -1012 + b * .9, '#fff')); } fl.add(new THREE.Mesh(merge(g), mat));
+    const c = document.createElement('canvas'), e = document.createElement('canvas'); c.width = e.width = 64; c.height = e.height = 128; const a = c.getContext('2d'), b = e.getContext('2d'); a.fillStyle = '#f2eee6'; a.fillRect(0, 0, 64, 128); b.fillRect(0, 0, 64, 128); for (let x = 0; x < 8; x++) for (let y = 0; y < 16; y++) { a.fillStyle = '#6f8fa5'; a.fillRect(x * 8 + 1, y * 8 + 2, 6, 5); if (rnd() > .45) { b.fillStyle = pick(['#ffd890', '#fff0cc', '#bfe0ff']); b.fillRect(x * 8 + 1, y * 8 + 2, 6, 5); } }
+    const T = k => { const t = new THREE.CanvasTexture(k); t.wrapS = t.wrapT = 1000; t.colorSpace = THREE.SRGBColorSpace; return t; }, B = []; for (let i = 0; i < 44; i++) { const w = 9 + rnd() * 12, h = 10 + rnd() * rnd() * 75, q = new THREE.BoxGeometry(w, h, w), u = q.attributes.uv; for (let j = 0; j < u.count; j++) u.setXY(j, u.getX(j) * w / 14, u.getY(j) * h / 28); q.translate(-200 + i * 9.4, h / 2 - 1, -1082 - rnd() * 45); B.push(paint(q, pick(['#ffffff', '#f7d9cf', '#d5ecea', '#f9ecc9', '#e3dcf0']))); }
+    fl.lit = new THREE.MeshLambertMaterial({ map: T(c), emissiveMap: T(e), emissive: '#fff', emissiveIntensity: 1, vertexColors: true }); fl.add(new THREE.Mesh(merge(B), fl.lit)); }
+  // avioneta, aletas, botellas, lluvia, velas
+  const av = M(merge([paint(new THREE.CapsuleGeometry(.6, 5, 6, 12).rotateX(Math.PI / 2), '#f4f6f8'), box(11, .16, 1.5, 0, .75, .5, '#f4f6f8'), box(3.6, .1, .8, 0, .3, -3, '#f4f6f8'), box(.1, 1.5, 1, 0, 1, -3, '#d8443a'), box(2, .07, .12, 0, 0, 3.3, '#333'), box(1.1, .1, .3, 0, -.55, 1, '#333')]));
+  const finG = new THREE.Shape([[0, 0], [1.1, 0], [.25, .95], [.1, .8]].map(a => new THREE.Vector2(...a))), fins = Array.from({ length: 6 }, () => M(paint(new THREE.ExtrudeGeometry(finG, { depth: .08, bevelEnabled: false }).rotateY(-Math.PI / 2), '#39424a')));
+  const bots = Array.from({ length: 6 }, () => M(merge([cyl(.16, .16, .55, 0, .1, 0, '#8fd0e8', 12), cyl(.07, .07, .2, 0, .46, 0, '#e8463c', 8)])));
+  const RN = 1100, rp = new Float32Array(RN * 6), rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rp, 3)); const drops = Array.from({ length: RN }, () => [rnd() * 44 - 22, rnd() * 22, rnd() * 44 - 22]), rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: '#b8c8dc', transparent: true, opacity: .38 })); rain.frustumCulled = false; rain.visible = false; scene.add(rain);
+  const vela = new THREE.PointLight('#ff9a3c', 0, 9, 1.3), llama = M(merge([cyl(.035, .035, .22, 0, 0, 0, '#f4efe0', 8)])), fuego = M(new THREE.SphereGeometry(.035, 8, 8).scale(1, 2, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc46a').multiplyScalar(3) })); scene.add(vela);
+  const crowd = Array.from({ length: 60 }, () => { const p = people.add({ show: false, hat: rnd() > .9 }); p.static = true; return p; }); let amp = 0;
+
+  const A = { raft, fl, amp: () => amp, crowd,
+    clear() { for (const o of [raft, fl, av, sola, llama, fuego, rain, ...fins, ...bots, ...flota]) o.visible = false; vela.intensity = lamp.intensity = 0; for (const p of crowd) p.show = false; G.sea = null; G.storm = 0; G.flash = 0; amp = 0; A.modo = null; },
+    decor(o) { // prepara un escenario a partir de las marcas del guion
+      const { who } = ctx; if (o.gente) { A.modo = o.gente; crowd.forEach((p, i) => { const k = o.gente === 'orilla'; if (k && i > 24) return; Object.assign(p, { show: true, y: 0, pose: 'walk', wave: rnd() > (k ? .7 : .45), x: k ? -186 + rnd() * 32 : -112 + rnd() * 78, z: k ? -12.8 + rnd() * 3.4 : -12.6 + rnd() * 20, h: k ? Math.PI + (rnd() - .5) * .6 : -Math.PI / 2 + (rnd() - .5) * .5, v: k ? 0 : .8 }); }); }
+      const at = (p, n, x, z, h, y = 0, pose = 'walk') => { people.look(p, who[n].look); Object.assign(p, { x, z, h, y, pose, v: 0, show: true, wave: false }); };
+      if (o.velas) { at(pool[1], 'Caridad', -95.6, 133.1, 1.2); at(pool[2], 'Ale', -94, 132.6, -1.6); llama.visible = fuego.visible = true; llama.position.set(-94.9, 1.05, 132.5); fuego.position.set(-94.9, 1.22, 132.5); vela.position.set(-94.9, 1.35, 132.3); vela.on = true; } else vela.on = false;
+      if (o.flota) { amp = .4; for (const f of flota) f.visible = true; } if (o.sola) { amp = .45; sola.visible = true; } if (o.florida) { fl.visible = true; amp = .25; }
+      if (o.pareja) { at(pool[1], 'Juanito', -150.45, -14.25, Math.PI + .15, .78, 'sit'); at(pool[2], 'Yesenia', -149.75, -14.25, Math.PI - .2, .78, 'sit'); } if (o.malecon) at(pool[1], 'Caridad', -150, -14.25, Math.PI, .78, 'sit');
+      if (o.florida) { at(pool[1], ctx.yo() === 'Yesenia' ? 'Juanito' : 'Yesenia', 2.4, -1003.6, 2.6, 0, 'sit'); at(pool[2], 'Ramón', 4.6, -1004.4, 2.2, 0, 'sit'); at(pool[3], 'Ale', .6, -1005.2, 2.9, 0, 'sit'); for (const p of pool.slice(1, 4)) p.y = -.42; raft.visible = true; raft.position.set(9, -.5, -1000); raft.rotation.set(.05, 2.4, .1); }
+    },
+    start(st, f) { // etapa de navegación
+      const m = st.mar, R = G.sea = { x: 0, z: m.z0, h: Math.PI, v: 2, p: 0, agua: f.agua ? 1 : .8, casco: 1, lleno: .15, st, m, subs: [...(st.subs || [])], nx: .12, t: 0, aviso: 0, cubo: f.cubo }; raft.visible = true; G.storm = m.tormenta ? 1 : 0; fl.visible = !!m.florida; rain.visible = !!m.tormenta;
+      const names = ['Juanito', 'Yesenia', 'Ramón', 'Ale'].filter(n => n !== ctx.yo()); names.forEach((n, i) => { people.look(pool[i + 1], ctx.who[n].look); pool[i + 1].show = true; });
+      fins.forEach((o, i) => { o.visible = i < (m.aletas || 0); o.a = i * 1.3; o.x = (i % 2 ? 1 : -1) * (12 + rnd() * 20); o.z = m.z0 - 45 - i * 34; }); bots.forEach((o, i) => { o.visible = i < (m.botellas || 0); o.x = (rnd() - .5) * 44; o.z = m.z0 - 30 - i * 33; }); av.visible = false; return R;
+    },
+    sit() { const R = G.sea, spots = [[-.75, 1.0], [.75, .9], [-.7, -.75], [.7, -.9]], yo = ctx.yo(), all = [me, pool[1], pool[2], pool[3]]; all.forEach((p, i) => { const o = new THREE.Vector3(spots[i][0], .12, spots[i][1]).applyEuler(raft.rotation).add(raft.position); Object.assign(p, { x: o.x, z: o.z, y: o.y - .12, h: R.h + (i % 2 ? .5 : -.5) * (i > 1 ? 1 : .4), pose: 'sit', v: 0, show: true, gy: 0 }); }); },
+    step(dt, keys, press, libre) { // libre = false mientras alguien habla
+      const R = G.sea, m = R.m; R.t += dt; amp += ((m.tormenta ? 1.7 : m.aletas ? .55 : .4) - amp) * Math.min(1, dt);
+      if (libre) {
+        const r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0), w = keys.KeyW || keys.ArrowUp; R.giro = (R.giro || 0) + (r - (R.giro || 0)) * Math.min(1, dt * 2.5); R.h -= R.giro * dt * .62; if (m.tormenta) R.h += Math.sin(R.t * .45) * .22 * dt; R.v += ((w ? 5.6 : 2.2) * (R.agua > 0 ? 1 : .55) - R.v) * Math.min(1, dt * .9);
+        R.x += (Math.sin(R.h) * R.v + (m.tormenta ? 1.3 : .95)) * dt; R.z += Math.cos(R.h) * R.v * dt; R.x = clamp(R.x, -75, 75); R.z = Math.min(R.z, m.z0 + 12); R.p = clamp((m.z0 - R.z) / (m.z0 - m.z1), 0, 1); R.agua = Math.max(0, R.agua - dt * (m.tormenta ? .002 : .009)); G.hour = (m.h0 + (m.h1 - m.h0) * R.p) % 24;
+        const norte = Math.abs(Math.atan2(Math.sin(R.h - Math.PI), Math.cos(R.h - Math.PI)));
+        if (m.tormenta) { R.lleno += dt * (.05 + norte * .05); if (press.Space) { R.lleno = Math.max(0, R.lleno - (R.cubo ? .085 : .06)); ctx.sfx.step(); } if (Math.random() < dt * .16) { G.flash = 1; ctx.sfx.trueno(); } if (R.lleno >= 1) return 'La balsa se llenó de agua.'; }
+        for (const o of fins) if (o.visible) { const dx = R.x - o.x, dz = R.z - o.z, d = hyp(dx, dz); o.a += dt; if (o.huye > 0) { o.huye -= dt; o.x -= dx / d * 6 * dt; o.z -= dz / d * 6 * dt; } else { const s = d < 26 ? 2.5 : 1; o.x += (dx / d * s + Math.cos(o.a) * 2.4) * dt; o.z += (dz / d * s + Math.sin(o.a) * 2.4) * dt; if (d < 2.6) { R.casco -= .26; o.huye = 5; G.golpe = .5; ctx.sfx.crash(.6); if (R.casco <= 0) return 'La balsa no aguantó los golpes.'; } } o.rotation.y = Math.atan2(dx, dz) + Math.sin(o.a) * .9; o.position.set(o.x, SEA_Y + wave(o.x, o.z, G.t, amp) - .12, o.z); }
+        for (const o of bots) if (o.visible) { o.position.set(o.x, SEA_Y + wave(o.x, o.z, G.t, amp) + .02, o.z); o.rotation.set(.5, G.t, Math.sin(G.t * 2) * .3); if (hyp(o.x - R.x, o.z - R.z) < 3.4) { o.visible = false; R.agua = Math.min(1, R.agua + .28); ctx.sfx.coin(); } }
+        if (m.avioneta && R.p > .24) { if (!av.visible) { av.visible = true; R.av = 0; } R.av += dt; const a = R.av * .34 + 2; av.position.set(R.x + Math.cos(a) * 46, 17 + Math.sin(R.av * .5) * 2, R.z + Math.sin(a) * 46); av.rotation.set(0, -a, -.35 + (R.av > 5 && R.av < 8 ? Math.sin(R.av * 6) * .4 : 0)); }
+        if (R.subs.length && R.p > R.nx) { ctx.frase(...R.subs.shift()); R.nx += .8 / ((R.m.n = R.m.n || (R.st.subs || []).length) || 1); }
+      }
+      const hh = (x, z) => wave(x, z, G.t, amp), y = hh(R.x, R.z); raft.position.set(R.x, SEA_Y + y + .28, R.z); raft.rotation.set(-(hh(R.x, R.z + 2) - hh(R.x, R.z - 2)) / 4 * Math.cos(R.h), R.h, (hh(R.x + 1.5, R.z) - hh(R.x - 1.5, R.z)) / 3 * Math.cos(R.h), 'YXZ'); lamp.intensity = (G.night || 0) * 10; A.sit(); return R.p >= 1 ? 'fin' : null;
+    },
+    cam(cam, yaw, pitch) { const R = G.sea, d = 8.6, q = clamp(pitch, -.05, .9), x = R.x - Math.sin(yaw) * Math.cos(q) * d, z = R.z - Math.cos(yaw) * Math.cos(q) * d; cam.position.set(x, Math.max(SEA_Y + wave(x, z, G.t, amp) + .9, raft.position.y + 2.1 + Math.sin(q) * d), z); const s = G.golpe = Math.max(0, (G.golpe || 0) - .016); cam.lookAt(R.x + (Math.random() - .5) * s, raft.position.y + 1.3, R.z + (Math.random() - .5) * s); if (cam.fov !== 60) { cam.fov = 60; cam.updateProjectionMatrix(); } },
+    view(dt, cam) { // animación de los decorados
+      world.mar(amp, G.sea ? [G.sea.x, G.sea.z] : amp ? [cam.position.x, cam.position.z] : null); fl.lit.emissiveIntensity = .15 + (G.night || 0); G.flash = Math.max(0, (G.flash || 0) - dt * 2.4); if (vela.on) vela.intensity = 7 + Math.sin(G.t * 11) * .8 + Math.sin(G.t * 23) * .6;
+      for (const [i, o] of flota.entries()) if (o.visible) { const [x, z] = o.p, zz = z - G.t * .6 % 30; o.position.set(x, SEA_Y + wave(x, zz, G.t, amp) + .25, zz); o.rotation.set(Math.sin(G.t + i) * .06, Math.PI + i * .3 % .8, Math.sin(G.t * .9 + i * 2) * .07); } if (sola.visible) { sola.position.set(0, SEA_Y + wave(0, -300, G.t, amp) + .25, -300); sola.rotation.set(Math.sin(G.t) * .06, G.t * .03, Math.sin(G.t * .8) * .08); }
+      if (A.modo === true) for (const p of crowd) { p.x -= .8 * dt; if (p.x < -114) p.x += 80; } if (rain.visible) { for (let i = 0; i < RN; i++) { const q = drops[i]; q[1] -= 26 * dt; if (q[1] < -4) q[1] += 22; const x = cam.position.x + q[0], y = cam.position.y - 6 + q[1], z = cam.position.z + q[2]; rp.set([x, y, z, x + .16, y + .75, z + .05], i * 6); } rg.attributes.position.needsUpdate = true; }
+    } };
+  return A;
+}

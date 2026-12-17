@@ -82,7 +82,9 @@ const nino = {
     { to: 'Lis', at: [-60, -11], si: 'tierra', hour: 18, fade: 'Cuatro meses después.', d: [['Lis', '¿Cobraste?'], ['Nino', 'Es viernes, ¿no? Alcanza para dos pizzas y media.'], ['Lis', '¿Supiste algo de Randy?'], ['Nino', 'Nada. Su mamá me pregunta todos los domingos. Ya no sé qué cara poner.']] }],
   end: f => f.mar ? ['La otra orilla', 'Ahora son dos los que miran el mar desde el muro. La mamá de Randy todavía pone su plato en la mesa. Historias como esta han pasado de verdad, muchas veces.'] : ['Con suelo', 'Nino sigue queriendo irse. Tiene una carpeta con papeles y la paciencia de Lis. El domingo fue a ver a la mamá de Randy. No había noticias, pero había café.']
 };
-export const STORIES = [yosvany, dayana, nino];
+import { BALSA, CAST } from './balsa.js';
+for (const k in CAST) WHO[k] = WHO[k] || CAST[k];
+export const STORIES = [BALSA, yosvany, dayana, nino];
 
 // Conversaciones con cualquiera que pase por la calle: [línea del vecino, respuesta tuya, remate]
 export const CHAT = {

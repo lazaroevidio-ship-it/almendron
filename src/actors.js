@@ -19,6 +19,7 @@ export const TYPES = {
   almendron: { name: 'Almendrón del 54', L: 5.1, W: 1.95, max: 30, acc: 8.5, sy: 1.0, sz: -.05, sx: .38 },
   lada: { name: 'Lada 2107', L: 4.2, W: 1.65, max: 29, acc: 9, sy: .84, sz: -.02, sx: .34 },
   guagua: { name: 'Guagua', L: 10, W: 2.5, max: 20, acc: 4.5, sy: 1.75, sz: 3.9, sx: .75 },
+  bici: { name: 'Bicicleta china', L: 1.8, W: .5, max: 8.5, acc: 3.2, sy: 1.22, sz: -.12, sx: 0 },
   patrulla: { name: 'Patrulla', L: 4.2, W: 1.65, max: 31, acc: 10, sy: .84, sz: -.02, sx: .34 }
 };
 const ring = (R, r, x, c) => paint(new THREE.TorusGeometry(R, r, 8, 24).rotateY(Math.PI / 2).translate(x, 0, 0), c);
@@ -57,7 +58,11 @@ function model(type, c1, c2) {
   const g = [], l = [], inn = [], gl = [], T = TYPES[type], W = T.W, lite = (r, x, y, z, c) => l.push(ball(r, x, y, z, c, 1, 12));
   const wheelArc = (s, z, r, c) => g.push(paint(new THREE.CylinderGeometry(r + .06, r + .06, .03, 24).rotateZ(Math.PI / 2).translate(s * (W / 2 - .006), r + .02, z), '#0b0c0d'), paint(new THREE.TorusGeometry(r + .075, .028, 6, 20, Math.PI).rotateY(Math.PI / 2).translate(s * (W / 2 + .002), r + .02, z), c));
   const steer = (x, y, z) => inn.push(paint(new THREE.TorusGeometry(.18, .018, 8, 24).rotateX(-.5).translate(x, y, z), '#f0ead8'), paint(new THREE.CylinderGeometry(.02, .025, .34, 8).rotateX(1.07).translate(x, y - .07, z + .14), '#33302c'), paint(new THREE.SphereGeometry(.045, 10, 8).translate(x, y, z), CHROME));
-  if (type === 'convertible' || type === 'almendron') {
+  if (type === 'bici') {
+    const T3 = (a, b, r, c) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), q = new THREE.CylinderGeometry(r, r, d.length(), 8).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize())).translate(...A.add(B).multiplyScalar(.5).toArray()); g.push(paint(q, c)); };
+    for (const [a, b] of [[[0, .34, -.54], [0, .3, 0]], [[0, .34, -.54], [0, .8, -.18]], [[0, .3, 0], [0, .92, -.2]], [[0, .3, 0], [0, .78, .38]], [[0, .8, -.16], [0, .82, .38]], [[0, .34, .54], [0, 1.0, .34]]]) T3(a, b, .022, c1);
+    T3([-.28, 1.06, .28], [.28, 1.06, .28], .016, CHROME); T3([-.14, .3, 0], [.14, .3, 0], .03, '#333'); g.push(rbox(.2, .07, .26, 0, .95, -.2, '#1c1c1e', .03), box(.2, .02, .4, 0, .74, -.55, '#555')); l.push(ball(.03, 0, .62, -.78, '#ff2a1c', 1, 8)); inn.push(box(.3, .18, .3, 0, .85, -.56, '#9a7a52')); gl.push(box(.001, .001, .001, 0, .5, 0, '#fff'));
+  } else if (type === 'convertible' || type === 'almendron') {
     const fin = T.open, up = c2 === '#fff' ? '#f4efe4' : c2, sc = fin ? '#b5202a' : pick(['#7a4a2a', '#b5202a', '#2c5f78']);
     g.push(hull([[.7, .4], [2.4, .4], [2.64, .56], [2.62, .88], [2.3, 1.0], [1.4, 1.07], [.7, 1.06]], W, c1, .13));
     g.push(hull(fin ? [[-1.3, 1.04], [-1.9, 1.05], [-2.78, 1.2], [-2.6, .9], [-2.66, .55], [-2.45, .4], [-1.3, .4]] : [[-1.3, 1.04], [-1.9, 1.05], [-2.5, .98], [-2.7, .8], [-2.66, .55], [-2.45, .4], [-1.3, .4]], W, c1, .13));
@@ -106,7 +111,7 @@ function model(type, c1, c2) {
     inn.push(box(1.4, .02, 2.2, 0, .915, -.2, '#1b1c1e'), rbox(1.34, .12, .22, 0, .95, .72, '#26282b', .05)); steer(.34, 1.0, .46); for (const s of [-1, 1]) inn.push(rbox(.5, .34, .12, s * .34, 1.05, -.28, '#3a3836', .05, -.15)); inn.push(rbox(1.24, .26, .12, 0, 1.0, -1.05, '#3a3836', .05, -.15));
   }
   // la carrocería se estrecha un poco hacia la trompa, la cola y el techo
-  const ss = t => t * t * (3 - 2 * t), hl = T.L / 2, bent = a => { const m = merge(a), p = m.attributes.position; if (type !== 'guagua') for (let i = 0; i < p.count; i++) { const t = ss(Math.min(1, Math.max(0, (Math.abs(p.getZ(i)) / hl - .72) / .32))); p.setX(i, p.getX(i) * (1 - t * .1) * (1 - Math.max(0, p.getY(i) - .95) * .1)); } return m; };
+  const ss = t => t * t * (3 - 2 * t), hl = T.L / 2, bent = a => { const m = merge(a), p = m.attributes.position; if (type !== 'guagua' && type !== 'bici') for (let i = 0; i < p.count; i++) { const t = ss(Math.min(1, Math.max(0, (Math.abs(p.getZ(i)) / hl - .72) / .32))); p.setX(i, p.getX(i) * (1 - t * .1) * (1 - Math.max(0, p.getY(i) - .95) * .1)); } return m; };
   return { body: bent(g), lite: bent(l), inn: merge(inn), glass: bent(gl) };
 }
 
@@ -117,19 +122,20 @@ export function initCars(env) {
   wheelMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, metalness: .1, envMap: env, envMapIntensity: .6 }); litMat = new THREE.MeshBasicMaterial({ vertexColors: true });
   beamMat = new THREE.MeshBasicMaterial({ map: glowTex(), color: '#ffe2a0', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
   blobMat = new THREE.MeshBasicMaterial({ map: glowTex(), color: '#000', transparent: true, opacity: .85, depthWrite: false });
-  wheels = { s: wheelGeo(.36, .24, true), m: wheelGeo(.33, .2, false), b: wheelGeo(.5, .34, false) }; return { carMat, beamMat, glassMat };
+  wheels = { f: merge([paint(new THREE.TorusGeometry(.32, .024, 8, 26).rotateY(Math.PI / 2), RUB), ...Array.from({ length: 8 }, (_, i) => box(.006, .62, .006, 0, 0, 0, CHROME).rotateX(i * Math.PI / 8)), cyl(.035, .035, .1, 0, 0, 0, '#777', 8).rotateZ(Math.PI / 2)]), s: wheelGeo(.36, .24, true), m: wheelGeo(.33, .2, false), b: wheelGeo(.5, .34, false) }; return { carMat, beamMat, glassMat };
 }
 const CC = [['#e83e8c', '#fff'], ['#1fa5a0', '#f5f1e6'], ['#d8322a', '#fff'], ['#3a7bd0', '#fff'], ['#f2c12e', '#f7f3e8'], ['#7a4fb0', '#fff'], ['#2f8f55', '#f5f1e6'], ['#f07f3c', '#fff'], ['#1d2430', '#d8322a'], ['#8fc8e8', '#fff']];
 const LC = ['#d9d4c4', '#b8362c', '#4a7fb5', '#e3b23c', '#5f8f6a', '#f0f0ee', '#8a4a38'];
-export function setDriver(c, o) { c.driver.geometry.dispose(); c.driver.geometry = bust(c.T.sx, c.T.sy, c.T.sz, o); }
+const rider = (T, type, o) => { const b = bust(T.sx, T.sy, T.sz, o); if (type !== 'bici') return b; const g = [b], c = any(PANT); for (const s of [-1, 1]) { const u = (y1, z1, y2, z2, r) => g.push(paint(new THREE.CapsuleGeometry(r, Math.hypot(y2 - y1, z2 - z1), 3, 8).rotateX(Math.atan2(z2 - z1, y2 - y1)).translate(s * .11, (y1 + y2) / 2, (z1 + z2) / 2), c)); u(.98, -.14, .72 + s * .06, .22, .075); u(.72 + s * .06, .22, .3 + s * .1, .04, .06); } return merge(g); };
+export function setDriver(c, o) { c.driver.geometry.dispose(); c.driver.geometry = rider(c.T, c.type, o); }
 export function makeCar(scene, type, color) {
   const T = TYPES[type], [c1, c2] = type === 'lada' ? [color || pick(LC), '#333'] : type === 'guagua' ? [pick(['#2f6fb5', '#d8443a', '#e9b92f']), '#f4f1e8'] : type === 'patrulla' ? ['#f4f5f6', '#1c4fa8'] : color || pick(CC);
   const G = model(type, c1, c2), grp = new THREE.Group(), tilt = new THREE.Group(); grp.add(tilt);
   const b = new THREE.Mesh(G.body, carMat); b.castShadow = b.receiveShadow = true; const inn = new THREE.Mesh(G.inn, inMat), glass = new THREE.Mesh(G.glass, glassMat); inn.receiveShadow = inn.castShadow = !!T.open; glass.renderOrder = 4; glass.castShadow = !T.open;
-  const driver = new THREE.Mesh(bust(T.sx, T.sy, T.sz, type === 'patrulla' ? { shirt: '#3d5f9e', cap: '#23407a' } : type === 'guagua' ? { shirt: '#f4f1e8' } : { hat: T.open && Math.random() > .7 }), inMat); driver.castShadow = !!T.open; tilt.add(b, new THREE.Mesh(G.lite, litMat), inn, glass, driver);
+  const driver = new THREE.Mesh(rider(T, type, type === 'patrulla' ? { shirt: '#3d5f9e', cap: '#23407a' } : type === 'guagua' ? { shirt: '#f4f1e8' } : { hat: T.open && Math.random() > .7 }), inMat); driver.castShadow = !!T.open; tilt.add(b, new THREE.Mesh(G.lite, litMat), inn, glass, driver);
   const big = type === 'guagua', cls = T.L > 5 && !big, wr = big ? .5 : cls ? .36 : .33, wb = big ? [3.1, -3.0] : cls ? [1.55, -1.5] : [1.3, -1.25], ws = [];
-  for (const z of wb) for (const s of [-1, 1]) { const p = new THREE.Group(), w = new THREE.Mesh(big ? wheels.b : cls ? wheels.s : wheels.m, wheelMat); p.position.set(s * (T.W / 2 - .105), wr, z); p.add(w); grp.add(p); ws.push({ p, w, front: z > 0 }); }
-  const beam = new THREE.Mesh(new THREE.PlaneGeometry(7, 15).rotateX(-Math.PI / 2).translate(0, .24, T.L / 2 + 6.4), beamMat); beam.renderOrder = 3; grp.add(beam);
+  if (type === 'bici') for (const z of [.54, -.54]) { const p = new THREE.Group(), w = new THREE.Mesh(wheels.f, wheelMat); p.position.set(0, .34, z); p.add(w); grp.add(p); ws.push({ p, w, front: z > 0 }); } else for (const z of wb) for (const s of [-1, 1]) { const p = new THREE.Group(), w = new THREE.Mesh(big ? wheels.b : cls ? wheels.s : wheels.m, wheelMat); p.position.set(s * (T.W / 2 - .105), wr, z); p.add(w); grp.add(p); ws.push({ p, w, front: z > 0 }); }
+  const beam = new THREE.Mesh(new THREE.PlaneGeometry(7, 15).rotateX(-Math.PI / 2).translate(0, .24, T.L / 2 + 6.4), beamMat); beam.renderOrder = 3; if (type !== 'bici') grp.add(beam);
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(T.W * 2, T.L * 1.5).rotateX(-Math.PI / 2).translate(0, .03, 0), blobMat); blob.renderOrder = 2; grp.add(blob);
   let siren = null;
   if (type === 'patrulla') { tilt.add(new THREE.Mesh(rbox(1, .07, .24, 0, 1.49, -.25, '#333', .02), carMat)); siren = [-1, 1].map(s => { const m = new THREE.Mesh(new RoundedBoxGeometry(.44, .14, .22, 2, .05), new THREE.MeshBasicMaterial({ color: s < 0 ? '#1346ff' : '#ff1a1a' })); m.material.color.multiplyScalar(2.5); m.position.set(s * .25, 1.57, -.25); tilt.add(m); return m; }); }
@@ -169,7 +175,8 @@ export class People {
   }
   update(dt) {
     const R = new THREE.Matrix4(), M = new THREE.Matrix4(), Q = new THREE.Matrix4(), E = new THREE.Euler(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (const p of this.list) {
+    let n = 0; for (const p of this.list) if (p.show) n = p.i + 1;
+    for (const p of this.list) { if (p.i >= n) break;
       if (!p.show) { for (const k in this.m) this.m[k].setMatrixAt(p.i, zero); continue; }
       p.ph += dt * (2.2 + p.v * 2.1) * (p.v > .1 ? 1 : .3);
       const run = Math.min(1, p.v / 6), a = p.v > .1 ? .45 + run * .5 : 0, s = Math.sin(p.ph) * a, sit = p.pose === 'sit', air = p.pose === 'air', down = p.fall;
@@ -183,6 +190,6 @@ export class People {
       const ll = sit ? -1.45 : air ? -.6 : s, lr = sit ? -1.45 : air ? .5 : -s;
       for (const k of ['leg', 'sho']) { set(k + 'L', .1, 0, 0, ll); set(k + 'R', -.1, 0, 0, lr); }
     }
-    for (const k in this.m) { this.m[k].count = this.list.length; this.m[k].instanceMatrix.needsUpdate = true; }
+    for (const k in this.m) { this.m[k].count = n; this.m[k].instanceMatrix.needsUpdate = true; }
   }
 }

@@ -305,7 +305,7 @@ export function buildWorld(scene) {
   for (let k = 0; k < 26; k++) { const g = new THREE.DodecahedronGeometry(9 + rnd() * 9, 0); g.scale(1, .5, 1); g.translate(X - 70 + k * 7 + rnd() * 6, -2, Z + rnd() * 20); S.push(paint(g, pick(['#7b7263', '#8a806f', '#6b6355']))); }
   for (const [w, h, d, x, y, zz] of [[110, 13, 26, 10, 8, 0], [40, 18, 22, -35, 10, 2], [30, 9, 18, 60, 15, 4]]) { const g = new THREE.CylinderGeometry(.46, .6, 1, 4); g.rotateY(Math.PI / 4); g.scale(w * 1.4, h, d * 1.4); g.translate(X + x, y, Z + zz); S.push(paint(g.toNonIndexed(), '#b39f80')); }
   S.push(cyl(2.4, 3.4, 26, X - 42, 31, Z, '#e9e2d2', 16), cyl(3.2, 3.2, .8, X - 42, 44, Z, '#c9bfa9', 16), cyl(1.6, 1.6, 3, X - 42, 46, Z, '#f9e9a8', 10), cyl(.1, 2, 2, X - 42, 48.4, Z, '#9c3b2e', 10));
-  const beam = new THREE.Mesh(new THREE.ConeGeometry(9, 150, 16, 1, true).rotateZ(Math.PI / 2).translate(75, 0, 0), new THREE.MeshBasicMaterial({ color: '#ffe9a8', transparent: true, opacity: 0, side: 2, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  const beam = new THREE.Mesh(new THREE.ConeGeometry(9, 150, 16, 1, true).rotateZ(Math.PI / 2).translate(75, 0, 0), new THREE.MeshBasicMaterial({ alphaMap: tex(canvas(4, 128, (g, w, h) => { const r = g.createLinearGradient(0, 0, 0, h); r.addColorStop(0, '#fff'); r.addColorStop(.9, '#000'); g.fillStyle = r; g.fillRect(0, 0, w, h); }), false, false), color: '#ffe9a8', transparent: true, opacity: 0, side: 2, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
   beam.position.set(X - 42, 46, Z); scene.add(beam);
 
   // ---------- mallas ----------
@@ -340,19 +340,21 @@ export function buildWorld(scene) {
   const pool = new THREE.MeshBasicMaterial({ map: gl, color: '#ffab4d', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }); const pm = new THREE.Mesh(pools.geo(), pool); pm.renderOrder = 2; scene.add(pm);
 
   // ---------- mar ----------
-  const U = { t: { value: 0 }, sun: { value: new THREE.Vector3(0, 1, 0) }, sunC: { value: C('#fff') }, top: { value: C('#4a90d9') }, hor: { value: C('#cfe6f5') }, night: { value: 0 }, deep: { value: C('#0b5a78') } };
-  const seaM = new THREE.Mesh(new THREE.PlaneGeometry(2400, 1100, 1, 1).rotateX(-Math.PI / 2).translate(0, -2.4, -564), new THREE.ShaderMaterial({
-    uniforms: U, vertexShader: 'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
-    fragmentShader: `uniform float t,night;uniform vec3 sun,sunC,top,hor,deep;varying vec3 w;
+  const U = { amp: { value: 0 }, t: { value: 0 }, sun: { value: new THREE.Vector3(0, 1, 0) }, sunC: { value: C('#fff') }, top: { value: C('#4a90d9') }, hor: { value: C('#cfe6f5') }, night: { value: 0 }, deep: { value: C('#0b5a78') } };
+  const seaM = new THREE.Mesh((() => { const g = new THREE.PlaneGeometry(2, 2, 130, 130).rotateX(-Math.PI / 2), p = g.attributes.position, f = v => Math.sign(v) * Math.pow(Math.abs(v), 2.3) * 1200; for (let i = 0; i < p.count; i++) p.setXYZ(i, f(p.getX(i)), -2.4, f(p.getZ(i))); return g; })(), new THREE.ShaderMaterial({
+    uniforms: U, vertexShader: 'uniform float t,amp;varying vec3 w;varying float H;void main(){w=(modelMatrix*vec4(position,1.)).xyz;H=(sin(w.x*.09+t*1.1)*.5+sin(w.z*.13+t*1.4+w.x*.04)*.5)*(1.-smoothstep(150.,600.,length(position.xz)));w.y+=H*amp;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
+    fragmentShader: `uniform float t,night,amp;uniform vec3 sun,sunC,top,hor,deep;varying vec3 w;varying float H;
     vec2 g(vec2 p,vec2 d,float f,float s){return d*cos(dot(p,d)*f+t*s)*f;}
     void main(){vec2 p=w.xz;float dist=length(cameraPosition-w);float k=1./(1.+dist*.012);
     vec2 n=g(p,vec2(.6,.8),.35,1.1)*.22+g(p,vec2(-.8,.6),.8,1.6)*.1+g(p,vec2(.2,.98),1.7,2.3)*.05+g(p,vec2(.95,-.3),3.1,3.)*.025+g(p,vec2(-.4,-.9),5.3,4.)*.012;
+    float c2=cos(w.z*.13+t*1.4+w.x*.04)*.5;n+=amp*k*1.6*vec2(cos(w.x*.09+t*1.1)*.045+c2*.04,c2*.13);
     vec3 N=normalize(vec3(-n.x*(k+.25),1.,-n.y*(k+.25)));vec3 V=normalize(cameraPosition-w);
     float f=.04+.96*pow(1.-max(dot(N,V),0.),5.);vec3 R=reflect(-V,N);vec3 sky=mix(hor,top,clamp(R.y*1.6,0.,1.));
     vec3 c=mix(mix(deep,vec3(.1,.62,.62),smoothstep(-90.,-14.,w.z)*.55)*(1.-night*.85),sky,f);
     c+=sunC*pow(max(dot(R,sun),0.),180.)*2.2*step(0.,sun.y+.05);
     float foam=smoothstep(-20.,-15.,w.z+sin(w.x*.35+t)*1.4+sin(w.x*.9-t*1.7)*.8);c=mix(c,vec3(.95)*(1.-night*.8),foam*.7);
-    c=mix(c,hor,1.-exp(-dist*.0011));gl_FragColor=vec4(c,1.);
+    c=mix(c,vec3(.8)*(1.-night*.75),smoothstep(.45,1.,H+n.x*.7)*.45*smoothstep(.8,1.5,amp));
+    c=mix(c,hor,1.-exp(-dist*(.0011+.006*smoothstep(.8,1.6,amp))));gl_FragColor=vec4(c,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
     }` })); seaM.frustumCulled = false; scene.add(seaM);
@@ -382,7 +384,8 @@ export function buildWorld(scene) {
   const dir = new THREE.Vector3();
   return {
     U, sky, sun, road,
-    update(hour, t, fx, fz, dark) {
+    mar(a, at) { U.amp.value = a; seaM.position.set(at ? at[0] : 0, 0, at ? at[1] : -1214); },
+    update(hour, t, fx, fz, dark, storm, flash) {
       const a = (hour - 6) / 12 * Math.PI, el = Math.sin(a); dir.set(Math.cos(a) * .8, el, -.38).normalize();
       let i = 0; while (i < K.length - 2 && el > K[i + 1][0]) i++; const p = K[i], q = K[i + 1], f = clamp((el - p[0]) / (q[0] - p[0]), 0, 1), mx = k => p[k].clone().lerp(q[k], f), ml = k => p[k] + (q[k] - p[k]) * f;
       const night = clamp((.06 - el) / .22, 0, 1);
@@ -390,6 +393,7 @@ export function buildWorld(scene) {
       const l = el > -.06 ? dir : new THREE.Vector3(.4, .8, -.45).normalize(); // de noche, la luna
       sun.color.copy(mx(3)); sun.intensity = ml(4) * (el > -.06 ? clamp((el + .06) * 9, .12, 1) : clamp((-.06 - el) * 9, .12, 1)); hemi.color.copy(mx(5)); hemi.intensity = ml(6);
       const sx = Math.round(fx / 2) * 2, sz = Math.round(fz / 2) * 2; sun.target.position.set(sx, 0, sz); sun.position.set(sx + l.x * 190, Math.max(l.y, .16) * 190, sz + l.z * 190);
+      if (storm) { const g = C('#2a323e').lerp(C('#aebbd0'), (flash || 0) * .7); U.top.value.lerp(g, .85); U.hor.value.lerp(g, .9); hemi.intensity = hemi.intensity * .8 + (flash || 0) * 3; sun.intensity *= .35; } scene.fog.near = storm ? 12 : 130; scene.fog.far = storm ? 210 : 720;
       scene.fog.color.copy(U.hor.value); for (const m of litMats) m.emissiveIntensity = night * (dark ? 0 : .95); halo.opacity = dark ? 0 : night; pool.opacity = dark ? 0 : night * .6;
       beam.material.opacity = dark ? 0 : night * .13; beam.rotation.y = t * .5; return night;
     }

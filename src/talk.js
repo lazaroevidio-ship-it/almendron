@@ -2,30 +2,30 @@
 import * as THREE from 'three';
 import { STORIES, WHO, CHAT } from './story.js';
 import { box, cyl, merge, paint, clamp } from './world.js';
+import { makeSea } from './sea.js';
 const $ = id => document.getElementById(id), hyp = Math.hypot;
 
-// ---------- voces (las que tenga instaladas la computadora) ----------
-let voices = []; const synth = window.speechSynthesis, loadV = () => { voices = synth.getVoices().filter(v => /^es/i.test(v.lang)); }; if (synth) { loadV(); synth.onvoiceschanged = loadV; }
-const FEM = /female|mujer|sabina|helena|laura|paulina|elvira|dalia|belkys|m[oó]nica|paloma|salome|google español/i, MASC = /\bmale|hombre|ra[uú]l|pablo|jorge|[aá]lvaro|manuel|alonso|gonzalo|diego|juan/i;
-function speak(who, text, on) {
-  if (!synth) return; synth.cancel(); if (!on || !voices.length || who === 'Narrador') return; const w = WHO[who], fem = w && w.look.fem, of = r => voices.filter(v => r.test(v.name)), pool = of(fem ? FEM : MASC), u = new SpeechSynthesisUtterance(text.replace(/[«»]/g, ''));
-  const all = pool.length ? pool : voices; u.voice = all.find(v => /CU|MX|US|DO|PR/.test(v.lang)) || all[0]; u.lang = u.voice.lang; u.pitch = clamp((w ? w.p : 1) * (pool.length ? 1 : fem ? 1.25 : .75), .4, 1.6); u.rate = 1.05; synth.speak(u);
-}
+// ---------- voces grabadas (carpeta audio/) ----------
+const VOCES = new Set(__VOCES__.split(' ')), hash = s => { let h = 5381; for (const c of s) h = (h * 33 ^ c.codePointAt(0)) >>> 0; return h.toString(36); };
+let voz = null, tema = null; const calla = () => { if (voz) { voz.pause(); voz = null; } };
+function speak(who, text, on) { calla(); const k = hash(who + '|' + text); if (!on || !VOCES.has(k)) return null; voz = new Audio('audio/' + k + '.mp3'); voz.play().catch(() => { }); return voz; }
+const musica = (n, v) => { if (tema) { tema.pause(); tema = null; } if (n && VOCES.has(n)) { tema = new Audio('audio/' + n + '.mp3'); tema.volume = v; tema.play().catch(() => { }); } return tema; };
 
 export function makeTalk(ctx) { // ctx: { G, me, people, scene, save, persist, nearWalk, leave, yaw(), setYaw(), sfx, mine, enter, toast, onEnd }
   const { G, me, people, scene, save, persist } = ctx; let T = { q: [], cb: null, ops: null, full: '', n: 0 }, S = null;
   const pool = Array.from({ length: 8 }, () => { const p = people.add({ show: false }); p.static = true; return p; }), main = pool[0];
+  const sea = makeSea({ scene, people, G, me, pool, world: ctx.world, who: WHO, sfx: ctx.sfx, yo: () => S ? S.who : 'Juanito', frase: (w, t) => { ctx.say(w, t); speak(w, t, save.voz !== false); } });
   // ---------- diálogo ----------
   function open(d, cb, npc) { T = { q: [...d], cb, ops: null, full: '', n: 0, npc }; G.dlg = T; $('dlg').className = 'on'; $('say').className = ''; next(); }
   function line(who, t) { T.full = t; T.n = 0; T.ops = null; $('dw').textContent = who === 'Narrador' ? '' : who; $('dt').textContent = ''; $('dt').className = who === 'Narrador' ? 'nar' : ''; $('do').innerHTML = ''; $('dk').textContent = 'E o clic: seguir'; speak(who, t, save.voz !== false); T.speaker = who; }
   function next() {
-    const it = T.q.shift(); if (!it) { $('dlg').className = ''; G.dlg = null; synth && synth.cancel(); const cb = T.cb; return cb && cb(); }
+    const it = T.q.shift(); if (!it) { $('dlg').className = ''; G.dlg = null; calla(); const cb = T.cb; return cb && cb(); }
     if (it.si) { T.q.unshift(...((S && S.f[it.si] ? it.d : it.no) || [])); return next(); }
-    if (it.op) { T.ops = it.op; T.full = ''; synth && synth.cancel(); $('dw').textContent = S ? S.s.who : 'Tú'; $('dt').textContent = ''; $('dk').textContent = it.op.length > 1 ? 'Elige con 1 o 2' : 'Pulsa 1'; $('do').innerHTML = it.op.map((o, i) => `<li class="${can(o) ? '' : 'no'}"><kbd>${i + 1}</kbd>${o.t}${o.$ < 0 ? ` <i>${-o.$} pesos${can(o) ? '' : ': no te alcanza'}</i>` : ''}</li>`).join(''); return; }
+    if (it.op) { T.ops = it.op; T.full = ''; calla(); $('dw').textContent = S ? S.who : 'Tú'; $('dt').textContent = ''; $('dk').textContent = ['', 'Pulsa 1', 'Elige con 1 o 2', 'Elige con 1, 2 o 3'][it.op.length]; $('do').innerHTML = it.op.map((o, i) => `<li class="${can(o) ? '' : 'no'}"><kbd>${i + 1}</kbd>${o.t}${o.$ < 0 ? ` <i>${-o.$} pesos${can(o) ? '' : ': no te alcanza'}</i>` : ''}</li>`).join(''); return; }
     line(it[0], it[1]);
   }
   const can = o => !(o.$ < 0) || !S || S.cash + o.$ >= 0;
-  function choose(i) { const o = T.ops && T.ops[i]; if (!o) return; if (!can(o)) return; if (S) { S.cash += o.$ || 0; S.mood = clamp(S.mood + (o.a || 0), 0, 10); if (o.set) S.f[o.set] = true; if (o.$) ctx.sfx.coin(); } T.ops = null; T.q.unshift([S ? S.s.who : 'Tú', o.t.replace(/^«|»$/g, '')], ...(o.d || [])); if (/^(Pago|Hago|Subirte|Repartir|Cantar)/.test(o.t)) T.q.shift(); T.q.length ? next() : next(); }
+  function choose(i) { const o = T.ops && T.ops[i]; if (!o) return; if (!can(o)) return; if (S) { S.cash += o.$ || 0; S.mood = clamp(S.mood + (o.a || 0), 0, 10); if (o.set) S.f[o.set] = true; if (o.$) ctx.sfx.coin(); } T.ops = null; T.q.unshift([S ? S.who : 'Tú', o.t.replace(/^«|»$/g, '')], ...(o.d || [])); if (o.mudo || /^(Pago|Hago|Subirte|Repartir|Cantar)/.test(o.t)) T.q.shift(); T.q.length ? next() : next(); }
   function stepDlg(dt, press) {
     if (T.full && T.n < T.full.length) { T.n = Math.min(T.full.length, T.n + dt * 48); $('dt').textContent = T.full.slice(0, Math.ceil(T.n)); }
     for (let i = 0; i < 3; i++) if (press['Digit' + (i + 1)] || press['Numpad' + (i + 1)]) return choose(i);
@@ -39,31 +39,60 @@ export function makeTalk(ctx) { // ctx: { G, me, people, scene, save, persist, n
   const raft = new THREE.Group(); { const g = []; for (let i = -3; i <= 3; i++) g.push(box(.42, .16, 4.4, i * .44, 0, 0, i % 2 ? '#8a6a44' : '#7a5c3a')); for (const z of [-1.8, 0, 1.8]) g.push(box(3.2, .12, .2, 0, .13, z, '#5f4730')); for (const x of [-1.4, 1.4]) g.push(paint(new THREE.CylinderGeometry(.3, .3, 3.8, 12).rotateX(Math.PI / 2).translate(x, -.3, 0), '#2f5f8f')); g.push(box(.35, .6, .35, 0, .3, -2.1, '#333'), cyl(.04, .04, 1.8, .9, .9, 1.5, '#5f4730', 6)); raft.add(new THREE.Mesh(merge(g), new THREE.MeshLambertMaterial({ vertexColors: true }))); const l = new THREE.PointLight('#ffb765', 14, 14, 1.5); l.position.set(.9, 1.9, 1.5); raft.add(l, new THREE.Mesh(new THREE.SphereGeometry(.1, 10, 8).translate(.9, 1.85, 1.5), new THREE.MeshBasicMaterial({ color: '#ffd9a0' }))); raft.visible = false; scene.add(raft); }
   const plane = new THREE.Group(); { const g = [paint(new THREE.CapsuleGeometry(2, 30, 8, 18).rotateX(Math.PI / 2), '#f4f6f8'), box(34, .4, 4, 0, -.8, 0, '#dfe4e8'), box(12, .3, 2.4, 0, 1, -15, '#dfe4e8'), box(.35, 6, 3.6, 0, 4, -15, '#2f6fb5')]; for (const s of [-1, 1]) g.push(paint(new THREE.CylinderGeometry(1, .9, 4, 14).rotateX(Math.PI / 2).translate(s * 6, -2, 1.5), '#c9d0d6')); plane.add(new THREE.Mesh(merge(g), new THREE.MeshLambertMaterial({ vertexColors: true }))); plane.visible = false; scene.add(plane); }
   const R = { x: 60, z: -880 };
+  // película: planos con narración, música y título
+  let F = null; const esc = t => ({ v: t, d: Math.max(3.2, 1.6 + t.length * .066) });
+  function film(shots, cb) { F = { shots, i: -1, t: 0, cb, x: 0 }; G.cine = { k: 'film', t: 0 }; musica('tema', .55); shot(); }
+  function shot() {
+    F.i++; F.t = 0; const s = F.shots[F.i]; if (!s) return endFilm(); sea.clear(); for (const p of pool) p.show = false; me.show = false; sea.decor(s); ctx.carros(s.gente ? 'nada' : 'bicis'); if (s.bicis) ctx.desfile(); G.hour = s.hour; G.dark = !!s.dark; const a = s.v && speak('Narrador', s.v, save.voz !== false); F.d = s.d || esc(s.v).d; if (a) { const q = F.i; a.onloadedmetadata = () => { if (F && F.i === q) F.d = a.duration + 1.1; }; }
+    $('sub').textContent = s.v || ''; $('tit').innerHTML = s.t ? `<b>${s.t}</b><span>${s.s}</span>` : ''; $('tit').className = s.t ? 'on' : '';
+  }
+  function endFilm() { const cb = F.cb; F = null; calla(); G.cine = null; me.show = true; $('sub').textContent = ''; $('tit').className = ''; $('velo').style.opacity = 0; const m = tema; if (m) { let v = m.volume; const k = setInterval(() => { v -= .05; if (v <= 0) { m.pause(); clearInterval(k); } else m.volume = v; }, 120); } cb(); }
+  function stepFilm(dt, press) { if (!F) return; F.t += dt; F.x += dt; const o = Math.max(1 - F.t / .6, 1 - (F.d - F.t) / .5, 0); $('velo').style.opacity = Math.min(1, o); if (F.x > 1 && (press.KeyE || press.Enter || press.Space || press.Click)) return endFilm(); if (F.t >= F.d) shot(); }
   function cine(cam, dt) {
-    const c = G.cine; c.t += dt; if (c.k === 'mar') { const b = Math.sin(G.t * 1.3) * .25, a = c.t * .07; raft.position.set(R.x, -2.15 + b, R.z); raft.rotation.set(Math.sin(G.t * 1.1) * .07, .4, Math.sin(G.t * .8) * .08); for (const [i, p] of [me, ...pool.slice(1, 6)].entries()) { const o = new THREE.Vector3([-.8, .8, -.7, .75, -.75, .6][i], .16, [1.2, .9, 0, -.3, -1.2, -1.4][i]).applyEuler(raft.rotation).add(raft.position); p.x = o.x; p.z = o.z; p.y = o.y - .3; p.h = .4 + (i % 2 ? -1.2 : 1.2); p.pose = 'sit'; p.v = 0; p.show = true; } cam.position.set(R.x + Math.sin(a + .6) * 9, 1.2 + b * .3, R.z - Math.cos(a + .6) * 9); cam.lookAt(R.x, -1, R.z); }
+    const c = G.cine; c.t += dt; if (c.k === 'sea') { sea.cam(cam, ctx.yaw(), ctx.pitch()); return; }
+    if (c.k === 'film') { if (!F) return; const s = F.shots[F.i], k = clamp(F.t / F.d, 0, 1), e = k * k * (3 - 2 * k) * .6 + k * .4, q = s.c.slice(0, 6).map((v, i) => v + (s.c[i + 6] - v) * e); cam.position.set(q[0], q[1], q[2]); cam.lookAt(q[3], q[4], q[5]); me.x = q[0]; me.z = q[2]; if (cam.fov !== 42) { cam.fov = 42; cam.updateProjectionMatrix(); } return; }
+    if (c.k === 'mar') { const b = Math.sin(G.t * 1.3) * .25, a = c.t * .07; raft.position.set(R.x, -2.15 + b, R.z); raft.rotation.set(Math.sin(G.t * 1.1) * .07, .4, Math.sin(G.t * .8) * .08); for (const [i, p] of [me, ...pool.slice(1, 6)].entries()) { const o = new THREE.Vector3([-.8, .8, -.7, .75, -.75, .6][i], .16, [1.2, .9, 0, -.3, -1.2, -1.4][i]).applyEuler(raft.rotation).add(raft.position); p.x = o.x; p.z = o.z; p.y = o.y - .3; p.h = .4 + (i % 2 ? -1.2 : 1.2); p.pose = 'sit'; p.v = 0; p.show = true; } cam.position.set(R.x + Math.sin(a + .6) * 9, 1.2 + b * .3, R.z - Math.cos(a + .6) * 9); cam.lookAt(R.x, -1, R.z); }
     else { plane.position.set(-60 + c.t * 13, 46 + c.t * 2.4, -70 - c.t * 6); plane.rotation.set(-.14, Math.PI / 2 + .42, 0, 'YXZ'); cam.position.set(me.x - 3.2, 1.5, me.z + 4.6); cam.lookAt(plane.position.x * .6 + me.x * .4, 16 + c.t * .8, plane.position.z * .6); }
     if (cam.fov !== 55) { cam.fov = 55; cam.updateProjectionMatrix(); }
   }
   // ---------- historia ----------
   function start(id) {
-    const s = STORIES.find(q => q.id === id); S = G.story = { s, i: -1, f: {}, cash: s.cash, mood: 5, phase: 0 }; G.stars = 0; G.mission = null; if (me.car) ctx.leave(true); people.look(me, WHO[s.who].look); me.look = WHO[s.who].look;
+    const s = STORIES.find(q => q.id === id); S = G.story = { s, who: s.who, i: -1, f: {}, cash: s.cash, mood: 5, phase: 0 }; ctx.carros(s.era ? 'bicis' : 'todos'); G.stars = 0; G.mission = null; if (me.car) ctx.leave(true); people.look(me, WHO[s.who].look); me.look = WHO[s.who].look;
     const [x, z] = s.at; Object.assign(me, { x, z, y: 0, v: 0, pose: 'walk' }); G.hour = s.hour; if (s.car) Object.assign(ctx.mine, { x: x - 5.6, z: 24, h: 0, v: 0, lat: 0, mode: 'parked' }); go();
   }
-  function go() {
+  // sigilo: gente que pasea y mira
+  const cono = pool.map(() => { const g = new THREE.CircleGeometry(8.5, 20, -.62, 1.24).rotateX(-Math.PI / 2).rotateY(-Math.PI / 2), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: '#ffd23c', transparent: true, opacity: .26, side: 2, depthWrite: false })); m.visible = false; m.renderOrder = 3; scene.add(m); return m; });
+  const carga = new THREE.Mesh(paint(new THREE.TorusGeometry(.42, .17, 10, 24), '#1d1f22'), new THREE.MeshLambertMaterial({ vertexColors: true })); carga.visible = false; carga.castShadow = true; scene.add(carga);
+  const cosa = t => merge(t === 'goma' ? [paint(new THREE.TorusGeometry(.5, .2, 10, 24).rotateX(Math.PI / 2).translate(0, .22, 0), '#1d1f22')] : t === 'tabla' ? [0, 1, 2, 3].map(i => box(.28, .06, 1.9, (i % 2) * .12, .05 + i * .07, 0, '#8a6a44', i * .12)) : t === 'soga' ? [.3, .26, .2].map((r, i) => paint(new THREE.TorusGeometry(r, .05, 8, 20).rotateX(Math.PI / 2).translate(0, .07 + i * .09, 0), '#cdb98a')) : t === 'lona' ? [box(.9, .18, .6, 0, .1, 0, '#7fa3c4'), box(.86, .1, .56, 0, .24, 0, '#91b3d2')] : [-.2, .2].map(x => cyl(.17, .17, .55, x, .29, 0, '#3b78b5', 12)));
+  const cosas = Object.fromEntries(['goma', 'tabla', 'soga', 'lona', 'bidon'].map(k => { const m = new THREE.Mesh(cosa(k), new THREE.MeshLambertMaterial({ vertexColors: true, emissive: '#3a2a10' })); m.visible = false; m.castShadow = true; scene.add(m); return [k, m]; }));
+  function limpia() { sea.clear(); for (const m of [...cono, carga, ...Object.values(cosas)]) m.visible = false; if (S) { S.at = null; S.items = null; S.alerta = 0; } }
+  function repite(t) { S.i--; go(t); }
+  function go(otra) {
+    if (typeof otra !== 'string') otra = null;
     S.i++; S.phase = 0; while (S.s.steps[S.i] && S.s.steps[S.i].si && !S.f[S.s.steps[S.i].si]) S.i++; const st = S.s.steps[S.i]; if (!st) return finish();
     const set = () => {
-      G.cine = null; raft.visible = plane.visible = false; me.y = 0; me.pose = 'walk'; for (const p of pool) p.show = false; if (st.hour != null) G.hour = st.hour; G.dark = !!st.dark;
+      limpia(); $('say').className = ''; if (st.as && st.as !== S.who) S.who = st.as; if (st.as) { people.look(me, WHO[S.who].look); me.look = WHO[S.who].look; } if (st.tp && !st.cine) { if (me.car) ctx.leave(true); const q = st.raw ? st.tp : ctx.nearWalk(...st.tp); Object.assign(me, { x: q[0], z: q[1], v: 0, h: 0 }); if (st.at) { me.h = Math.atan2(st.at[0] - q[0], st.at[1] - q[1]); ctx.setYaw(me.h); } }
+      G.cine = null; raft.visible = plane.visible = false; me.y = 0; me.pose = 'walk'; for (const p of pool) p.show = false; if (st.hour != null) G.hour = st.hour; G.dark = !!st.dark; if (S.s.era) ctx.carros(st.gente ? 'nada' : 'bicis'); if (st.hour > 24) G.hour = st.hour - 24; me.show = true;
+      if (st.film) return film(st.film, go); if (st.gente || st.florida) sea.decor(st); carga.visible = !!st.carga;
+      if (st.mar) { if (me.car) ctx.leave(true); sea.start(st, S.f); G.cine = { k: 'sea', t: 0 }; ctx.setYaw(Math.PI); G.hour = st.mar.h0 % 24; S.mar = 0; return; }
+      if (st.junta) { S.items = st.junta.map(([x, z, k, t]) => { const q = ctx.nearWalk(x, z); cosas[k].visible = true; cosas[k].position.set(q[0], .19, q[1]); return { x: q[0], z: q[1], k, t }; }); return; }
       if (st.cine) { if (me.car) ctx.leave(true); if (st.tp) { me.x = st.tp[0]; me.z = st.tp[1]; me.h = Math.PI; } else if (st.cine === 'mar') { pool.slice(1, 6).forEach((p, i) => people.look(p, i ? Object.values(WHO)[i + 5].look : WHO.Randy.look)); } G.cine = { k: st.cine, t: 0 }; raft.visible = st.cine === 'mar'; plane.visible = st.cine === 'avion'; if (st.cine === 'avion') people.look(me, WHO.Abuelo.look), me.wave = true; return; }
-      me.wave = false; if (hyp(me.x, me.z - 150) > 420 || me.z < -20) { me.x = st.at[0] + 8; me.z = -11.3; }
-      const [x, z] = st.raw ? st.at : ctx.nearWalk(...st.at); people.look(main, WHO[st.to].look); Object.assign(main, { x, z, y: 0, h: Math.atan2(me.x - x, me.z - z), show: true, pose: 'walk', wave: !!st.ride }); S.at = [x, z];
+      me.wave = false; if (!st.florida && (hyp(me.x, me.z - 150) > 420 || me.z < -20)) { me.x = st.at[0] + 8; me.z = -11.3; }
+      const [x, z] = st.raw ? st.at : ctx.nearWalk(...st.at); people.look(main, WHO[st.to].look); Object.assign(main, { x, z, y: 0, h: Math.atan2(me.x - x, me.z - z), show: true, pose: 'walk', wave: !!st.ride || !!st.gente }); S.at = [x, z];
+      if (st.guardias) S.g = st.guardias.map((r, i) => { const p = pool[i + 1]; people.look(p, Object.values(WHO)[i * 4 + 3].look); Object.assign(p, { x: r[0], z: r[1], y: 0, show: true, pose: 'walk', wave: false, v: 0, ida: 1, pausa: 0 }); cono[i].visible = true; return r; });
       if (st.cola) for (let k = 1; k < 8; k++) { const p = pool[k], q = ctx.nearWalk(st.at[0] + k * 1.15 * (st.at[0] < -35 || st.at[0] > 20 ? -1 : 1), st.at[1]); people.look(p, Object.values(WHO)[(k * 3 + S.i) % 19].look); Object.assign(p, { x: q[0], z: q[1], y: 0, h: Math.PI / 2 * (st.at[0] < -35 || st.at[0] > 20 ? 1 : -1) + (k % 3 - 1) * .4, show: true, pose: 'walk', wave: false }); }
     };
-    if (st.fade) fade(st.fade, set, st.auto ? 3 : 2.6); else set(); if (st.say) ctx.toast(S.s.title, st.say);
+    const txt = otra || st.fade; if (txt) fade(txt, set, st.auto ? 3 : 2.8); else if (st.film && S.i === 0) set(); else if (S.s.era) fade('', set, 1.3); else set(); if (st.say) ctx.toast(S.s.title, st.say); if (st.cap) ctx.toast(st.cap, st.obj);
   }
   function finish() { const [a, b] = S.s.end(S.f); save.fin = { ...save.fin, [S.s.id]: a }; persist(); $('dlg').className = ''; $('et').textContent = a; $('eb').textContent = b; ctx.onEnd(); }
-  function quit() { S = G.story = null; pend = null; G.dlg = G.cine = null; G.dark = false; me.wave = false; G.fade = 0; $('fade').className = ''; $('dlg').className = ''; raft.visible = plane.visible = false; for (const p of pool) p.show = false; synth && synth.cancel(); me.y = 0; me.pose = 'walk'; if (me.z < -20) { me.x = 12; me.z = -11.3; } }
+  function quit() { S = G.story = null; pend = null; G.dlg = G.cine = null; G.dark = false; me.wave = false; G.fade = 0; $('fade').className = ''; $('dlg').className = ''; raft.visible = plane.visible = false; limpia(); F = null; calla(); musica(); $('sub').textContent = ''; $('tit').className = ''; $('velo').style.opacity = 0; ctx.carros('todos'); me.show = true; for (const p of pool) p.show = false; me.y = 0; me.pose = 'walk'; if (me.z < -20) { me.x = 12; me.z = -11.3; } }
   function step(dt, press, prompt, goal) { // devuelve el objetivo actual para el mapa
-    if (G.fade > 0) { if ((G.fade -= dt) <= 0) $('fade').className = ''; if (pend && G.fade <= pend.at) runPend(); return; } if (pend) runPend(); if (!S) return; if (G.dlg) return; const st = S.s.steps[S.i]; if (!st) return;
+    if (G.fade > 0) { if ((G.fade -= dt) <= 0) $('fade').className = ''; if (pend && G.fade <= pend.at) runPend(); return; } if (pend) runPend(); if (!S) return; if (F) return stepFilm(dt, press); if (G.dlg) { if (G.sea) sea.step(dt, {}, {}, false); return; } const st = S.s.steps[S.i]; if (!st) return;
+    if (st.mar) { if (!G.sea) return; if (S.mar === 0) { S.mar = 1; return open(st.d, () => 0); } if (S.mar === 2) return; const r = sea.step(dt, ctx.keys, press, true); if (r === 'fin') { S.mar = 2; return open(st.fin, go); } if (r) return repite(r + ' Otra vez.'); return; }
+    if (S.items) { let b = null, bd = 1e9; for (const q of S.items) { cosas[q.k].rotation.y += dt; const d = hyp(me.x - q.x, me.z - q.z); if (d < bd) { bd = d; b = q; } } if (!b) return go(); S.at = [b.x, b.z]; goal(b.x, b.z, 1.2); if (bd < 2 && !me.car) { prompt('<kbd>E</kbd> Recoger'); if (press.KeyE || press.KeyF) { press.KeyE = press.KeyF = false; cosas[b.k].visible = false; S.items = S.items.filter(q => q !== b); ctx.sfx.door(); open([[S.who, b.t]], () => 0); } } return; }
+    if (st.florida) { me.x = clamp(me.x, -26, 26); me.z = clamp(me.z, -1010.5, -999); }
+    if (st.guardias && S.g) { let visto = 0; S.g.forEach((r, i) => { const p = pool[i + 1], [x, z] = p.ida > 0 ? [r[2], r[3]] : [r[0], r[1]], dx = x - p.x, dz = z - p.z, d = hyp(dx, dz); if (p.pausa > 0) { p.pausa -= dt; p.v = 0; p.h += dt * 1.1; } else if (d < .4) { p.ida *= -1; p.pausa = 2.6; } else { const a = Math.atan2(dx, dz); p.h += Math.atan2(Math.sin(a - p.h), Math.cos(a - p.h)) * Math.min(1, dt * 5); p.v = 1.5; p.x += dx / d * 1.5 * dt; p.z += dz / d * 1.5 * dt; }
+      const ex = me.x - p.x, ez = me.z - p.z, q = hyp(ex, ez), da = Math.abs(Math.atan2(Math.sin(Math.atan2(ex, ez) - p.h), Math.cos(Math.atan2(ex, ez) - p.h))), ve = (q < 8.5 && da < .62 || q < 1.5) && ctx.sees(p.x, p.z, me.x, me.z); if (ve) visto = 1; cono[i].position.set(p.x, .24, p.z); cono[i].rotation.y = p.h; cono[i].material.color.set(ve ? '#ff4a30' : '#ffd23c'); cono[i].material.opacity = ve ? .5 : .26; }); S.alerta = clamp((S.alerta || 0) + (visto ? dt * 1.5 : -dt * .6), 0, 1); if (S.alerta >= 1) { ctx.sfx.fail(); return repite('Te vieron. Esta noche no se pudo. Hay que intentarlo otra vez.'); } }
     if (st.auto) return open(st.d, go); if (!S.at) return; const t = S.phase ? st.ride : S.at, d = hyp(me.x - t[0], me.z - t[1]); goal(t[0], t[1], st.ride ? 5.5 : 1.3);
     if (st.ride) {
       if (d > 8) { if (!me.car && !S.phase) prompt('Ve a buscar tu carro y recógela'); }
@@ -73,8 +102,9 @@ export function makeTalk(ctx) { // ctx: { G, me, people, scene, save, persist, n
     }
     if (d < 3) { if (me.car) prompt('Bájate del carro para hablar'); else { prompt(`<kbd>E</kbd> Hablar con ${st.to}`); if (press.KeyE || press.KeyF) { press.KeyE = press.KeyF = false; open(st.d, go, main); } } }
   }
-  function chat(p) { const L = G.dark ? CHAT.luz : G.hour > 19 || G.hour < 5 ? CHAT.noche : CHAT.dia, c = L[Math.floor(Math.random() * L.length)], you = S ? S.s.who : 'Tú'; p.hold = 1; open([['Vecino', c[0]], [you, c[1]], ['Vecino', c[2]]].map(q => q[0] === 'Vecino' ? [p.fem ? 'Vecina' : 'Vecino', q[1]] : q), () => { p.hold = 0; if (S) S.mood = clamp(S.mood + .5, 0, 10); }, p); }
+  function chat(p) { const L = G.dark ? CHAT.luz : G.hour > 19 || G.hour < 5 ? CHAT.noche : CHAT.dia, c = L[Math.floor(Math.random() * L.length)], you = S ? S.who : 'Tú'; p.hold = 1; open([['Vecino', c[0]], [you, c[1]], ['Vecino', c[2]]].map(q => q[0] === 'Vecino' ? [p.fem ? 'Vecina' : 'Vecino', q[1]] : q), () => { p.hold = 0; if (S) S.mood = clamp(S.mood + .5, 0, 10); }, p); }
   WHO.Vecina = { look: { fem: true }, p: 1.1 }; WHO.Vecino = { look: {}, p: .9 };
-  return { start, go, step, stepDlg, cine, chat, quit, shut: () => synth && synth.cancel(), get target() { const st = S && S.s.steps[S.i]; return st && S.at && !st.auto ? (S.phase && st.ride ? st.ride : S.at) : null; }, get text() { const st = S && S.s.steps[S.i]; return !st ? '' : (S.phase && st.obj2) || st.obj || ''; } };
+  const vista = (dt, cam) => { sea.view(dt, cam); if (carga.visible) { carga.position.set(me.x - Math.cos(me.h) * .3, 1.42 + (me.gy || 0), me.z + Math.sin(me.h) * .3); carga.rotation.set(0, me.h + Math.PI / 2, 0); } };
+  return { start, go, step, vista, sea, get film() { return F; }, get carga() { return carga.visible; }, stepDlg, cine, chat, quit, shut: () => { calla(); if (tema) tema.pause(); }, sigue: () => { if (tema && F) tema.play().catch(() => { }); }, get target() { const st = S && S.s.steps[S.i]; return st && S.at && !st.auto ? (S.phase && st.ride ? st.ride : S.at) : null; }, get text() { const st = S && S.s.steps[S.i]; return !st ? '' : (S.phase && st.obj2) || st.obj || ''; } };
 }
 export { STORIES };
