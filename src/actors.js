@@ -145,9 +145,9 @@ export function makeCar(scene, type, color) {
 export function syncCar(c, dt) {
   c.driver.visible = c.mode === 'player' ? !c.T.open : c.mode !== 'parked' && !c.empty;
   c.grp.position.set(c.x, 0, c.z); c.grp.rotation.y = c.h;
-  for (const w of c.ws) { w.w.rotation.x += c.v * dt / c.wr; if (w.front) w.p.rotation.y = c.steer * .55; }
-  const tr = THREE.MathUtils.clamp(c.yaw * c.v * .004, -.07, .07), tp = THREE.MathUtils.clamp(-(c.acc || 0) * .004, -.04, .04);
-  c.tilt.rotation.z += (tr - c.tilt.rotation.z) * Math.min(1, dt * 8); c.tilt.rotation.x += (tp - c.tilt.rotation.x) * Math.min(1, dt * 6);
+  for (const w of c.ws) { w.w.rotation.x += c.v * dt / c.wr; if (w.front) w.p.rotation.y = -c.steer * .55; } const bici = c.type === 'bici';
+  const tr = bici ? THREE.MathUtils.clamp(-c.yaw * c.v * .035, -.3, .3) : THREE.MathUtils.clamp(c.yaw * c.v * .004, -.07, .07), tp = THREE.MathUtils.clamp(-(c.acc || 0) * .004, -.04, .04);
+  c.tilt.rotation.z += (tr - c.tilt.rotation.z) * Math.min(1, dt * 8); if (bici) for (const w of c.ws) { w.p.rotation.z = c.tilt.rotation.z; w.p.position.x = -c.tilt.rotation.z * .34; } c.tilt.rotation.x += (tp - c.tilt.rotation.x) * Math.min(1, dt * 6);
 }
 
 export { People };

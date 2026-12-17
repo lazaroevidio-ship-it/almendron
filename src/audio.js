@@ -1,5 +1,5 @@
 // Todo el sonido se sintetiza en el momento: motor, claxon, mar, golpes y un montuno original para la radio.
-let A, out, eng, engG, engF, seaG, sirG, radioG, noise, next = 0, step = 0; export let radioOn = true;
+let A, out, eng, engG, engF, seaG, sirG, radioG, noise, next = 0, cadena = 0, step = 0; export let radioOn = true;
 export function startAudio() {
   if (A) { A.resume(); return; }
   A = new (window.AudioContext || window.webkitAudioContext)(); out = A.createDynamicsCompressor(); const m = A.createGain(); m.gain.value = .7; out.connect(m).connect(A.destination);
@@ -21,6 +21,7 @@ export const sfx = {
   door() { if (A) hit(A.currentTime, .16, .7, 220, 'lowpass'); },
   crash(v) { if (A) { hit(A.currentTime, .35, Math.min(1, v), 700, 'lowpass'); hit(A.currentTime, .2, Math.min(.5, v * .5), 3200); } },
   horn(on) { if (A && on) { const t = A.currentTime; tone(370, t, .5, .13, 'square'); tone(466, t, .5, .13, 'square'); } },
+  timbre() { if (A) for (const t of [0, .16]) { tone(2350, A.currentTime + t, .5, .12, 'sine'); tone(3120, A.currentTime + t, .35, .06, 'sine'); } },
   trueno() { if (A) { hit(A.currentTime + .3, 2.6, .9, 130, 'lowpass'); hit(A.currentTime + .25, .5, .35, 900, 'lowpass'); } },
   step() { if (A) hit(A.currentTime, .05, .1, 900, 'lowpass'); }
 };
@@ -43,8 +44,9 @@ export const toggleRadio = () => (radioOn = !radioOn);
 const CLAVE = [0, 3, 6, 10, 12], CH = [[196, 247, 294], [262, 330, 392], [294, 370, 440], [262, 330, 392]], TRES = [0, -1, 1, 2, -1, 1, 2, -1, 0, -1, 2, 1, -1, 2, 1, 2], BASS = { 3: 2, 6: 0, 12: 0, 14: 2 };
 export function tickAudio(s) {
   if (!A) return; const t = A.currentTime, set = (p, v, k = .08) => p.setTargetAtTime(v, t, k);
-  set(engG.gain, s.paused || !s.inCar ? 0 : .07 + s.throttle * .06); const gear = s.speed % 9 / 9, f = 34 + gear * 52 + Math.min(s.speed, 30) * .9; for (const o of eng) set(o.frequency, f * o.r); set(engF.frequency, 220 + s.throttle * 420 + s.speed * 14);
-  set(seaG.gain, s.paused ? 0 : Math.max(.008, (.16 + (s.storm || 0) * .3) * clamp01(1 - s.sea / 70)) * (1 + .4 * Math.sin(t * .7)), .3); set(sirG.gain, s.paused ? 0 : s.siren * .07); set(radioG.gain, s.inCar && radioOn && !s.paused ? .5 : 0, .15);
+  set(engG.gain, s.paused || !s.inCar || s.bici ? 0 : .07 + s.throttle * .06); const gear = s.speed % 9 / 9, f = 34 + gear * 52 + Math.min(s.speed, 30) * .9; for (const o of eng) set(o.frequency, f * o.r); set(engF.frequency, 220 + s.throttle * 420 + s.speed * 14);
+  set(seaG.gain, s.paused ? 0 : Math.max(.008, (.16 + (s.storm || 0) * .3) * clamp01(1 - s.sea / 70)) * (1 + .4 * Math.sin(t * .7)), .3); set(sirG.gain, s.paused ? 0 : s.siren * .07); set(radioG.gain, s.inCar && !s.bici && radioOn && !s.paused ? .5 : 0, .15);
+  if (s.bici && !s.paused && s.speed > .4) { if (cadena < t) cadena = t + .02; while (cadena < t + .12) { hit(cadena, .018, .05, s.throttle ? 2600 : 4200, 'bandpass'); cadena += Math.max(.045, .42 / s.speed); } }
   if (next < t) next = t + .05;
   while (next < t + .15) {
     const i = step % 16, c = CH[(step >> 4) % 4]; if (CLAVE.includes(i)) tone(2350, next, .06, .16, 'sine', radioG);
