@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { box, cyl, ball, paint, merge, pick, rnd, glowTex } from './world.js';
+import { People, SKIN, SHIRT, PANT, HAIR } from './gente.js';
 
 const CHROME = '#dfe3e6', RUB = '#17181a';
 const round = (p, n = 2) => { while (n--) { const o = []; p.forEach((a, i) => { const b = p[(i + 1) % p.length]; for (const t of [.2, .8]) o.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }); p = o; } return p; };
@@ -34,7 +35,6 @@ const wheelGeo = (r, w, white) => {
 };
 
 // ---------- chofer y pasajeros dentro del carro ----------
-const SKIN = ['#8d5a3a', '#6b4128', '#c68e66', '#e0ac85', '#4e2f1e', '#a86f48'], SHIRT = ['#fff', '#e8463c', '#f2c12e', '#2f8fd0', '#3aa76a', '#f28bb0', '#f5f1e6', '#7a4fb0', '#ff8a3c', '#1d2b48'], PANT = ['#2d3c5a', '#4a4a4a', '#c9b48a', '#7a6248', '#1c1c22', '#dcd6c8'], HAIR = ['#16100c', '#2a1a10', '#0d0d0d', '#5a3a1c', '#b9b4aa'];
 const any = a => a[Math.floor(Math.random() * a.length)];
 export function bust(x, y, z, o = {}) { // y = centro del torso
   const skin = o.skin || any(SKIN), shirt = o.shirt || any(SHIRT), hair = o.hair || any(HAIR), g = [], put = (q, c) => g.push(paint(q.translate(x, y, z), c));
@@ -150,46 +150,4 @@ export function syncCar(c, dt) {
   c.tilt.rotation.z += (tr - c.tilt.rotation.z) * Math.min(1, dt * 8); c.tilt.rotation.x += (tp - c.tilt.rotation.x) * Math.min(1, dt * 6);
 }
 
-// ---------- gente: todas las partes en InstancedMesh (12 llamadas de dibujo para todos) ----------
-const cap = (r, l, y) => new THREE.CapsuleGeometry(r, l, 3, 8).translate(0, y, 0);
-const PARTS = {
-  torso: cap(.19, .34, .28).scale(1.12, 1, .78), hips: cap(.17, .08, .0).scale(1.1, .9, .85), head: merge([paint(new THREE.SphereGeometry(.135, 14, 12).scale(.92, 1.12, 1).translate(0, .16, 0), '#fff'), paint(new THREE.CylinderGeometry(.06, .07, .14, 10).translate(0, .01, 0), '#fff'), ball(.03, 0, .15, .135, '#fff', 1, 8), ball(.032, .125, .16, 0, '#eee', 1, 8), ball(.032, -.125, .16, 0, '#eee', 1, 8)]),
-  face: merge([-1, 1].flatMap(s => [ball(.026, s * .048, .185, .112, '#fff', 1, 8), ball(.015, s * .048, .185, .133, '#14100e', 1, 8), box(.05, .012, .012, s * .048, .225, .125, '#1a1210')]).concat(box(.06, .014, .012, 0, .085, .118, '#7a2f2a'))), lhair: new THREE.CapsuleGeometry(.1, .2, 3, 10).scale(1.2, 1, .6).translate(0, .04, -.1), skirt: new THREE.CylinderGeometry(.18, .31, .46, 16, 1, true).translate(0, -.2, 0), hair: new THREE.SphereGeometry(.148, 12, 8, 0, 7, 0, 1.75).scale(.95, 1.1, 1.04).rotateX(-.35).translate(0, .18, -.012),
-  hat: merge([cyl(.27, .27, .025, 0, .25, 0, '#fff', 18), cyl(.12, .15, .13, 0, .32, 0, '#fff', 14), cyl(.152, .155, .035, 0, .275, 0, '#333', 14)]),
-  armL: merge([paint(cap(.05, .46, -.27), '#fff'), ball(.062, 0, -.57, 0, '#fff', 1.2, 8)]), armR: null, slvL: cap(.072, .17, -.1), slvR: null, legL: cap(.085, .62, -.38), legR: null, shoL: new THREE.BoxGeometry(.12, .09, .27).translate(0, -.8, .05), shoR: null
-};
-for (const k of ['arm', 'slv', 'leg', 'sho']) PARTS[k + 'R'] = PARTS[k + 'L'];
-export class People {
-  constructor(scene, n) {
-    this.list = []; this.m = {}; this.n = n;
-    for (const k in PARTS) { const m = this.m[k] = new THREE.InstancedMesh(PARTS[k], new THREE.MeshLambertMaterial({ vertexColors: ['hat', 'head', 'face', 'armL', 'armR'].includes(k), side: k === 'skirt' ? 2 : 0 }), n); m.castShadow = true; m.frustumCulled = false; scene.add(m); }
-  }
-  add(o = {}) {
-    const pick = a => a[Math.floor(Math.random() * a.length)], i = this.list.length, p = { i, x: 0, y: 0, z: 0, h: 0, v: 0, ph: rnd() * 6, s: .93 + rnd() * .14, pose: 'walk', hat: rnd() > .78, fem: rnd() > .55, fall: 0, show: true, ...o }; this.list.push(p);
-    const c = { torso: o.shirt || pick(SHIRT), hips: o.pant || pick(PANT), head: o.skin || pick(SKIN), hair: o.hair || pick(HAIR), hat: '#e9d8a8' }; c.face = '#fff'; c.lhair = c.hair; c.skirt = any(SHIRT); c.armL = c.armR = c.head; if (p.fem) c.hips = c.head; c.slvL = c.slvR = c.torso; c.legL = c.legR = c.hips; c.shoL = c.shoR = '#2a211b';
-    for (const k in this.m) this.m[k].setColorAt(i, new THREE.Color(c[k])); return p;
-  }
-  look(p, o) { // cambia de aspecto a alguien
-    Object.assign(p, { hat: !!o.hat, fem: !!o.fem }); const c = { torso: o.shirt, slvL: o.shirt, slvR: o.shirt, skirt: o.pant, head: o.skin, armL: o.skin, armR: o.skin, hair: o.hair, lhair: o.hair, hips: o.fem ? o.skin : o.pant, legL: o.fem ? o.skin : o.pant, legR: o.fem ? o.skin : o.pant };
-    for (const k in c) { this.m[k].setColorAt(p.i, new THREE.Color(c[k])); this.m[k].instanceColor.needsUpdate = true; }
-  }
-  update(dt) {
-    const R = new THREE.Matrix4(), M = new THREE.Matrix4(), Q = new THREE.Matrix4(), E = new THREE.Euler(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    let n = 0; for (const p of this.list) if (p.show) n = p.i + 1;
-    for (const p of this.list) { if (p.i >= n) break;
-      if (!p.show) { for (const k in this.m) this.m[k].setMatrixAt(p.i, zero); continue; }
-      p.ph += dt * (2.2 + p.v * 2.1) * (p.v > .1 ? 1 : .3);
-      const run = Math.min(1, p.v / 6), a = p.v > .1 ? .45 + run * .5 : 0, s = Math.sin(p.ph) * a, sit = p.pose === 'sit', air = p.pose === 'air', down = p.fall;
-      R.makeRotationFromEuler(E.set(-down * Math.PI / 2, p.h, 0, 'YXZ')).setPosition(p.x, p.y + (p.gy || 0) + (sit ? .42 : .86 * p.s) * (1 - down) + down * .2 + Math.abs(Math.cos(p.ph)) * a * .06, p.z); R.scale(new THREE.Vector3(p.s, p.s, p.s));
-      const set = (k, x, y, z, rx, rz = 0) => { Q.makeRotationFromEuler(E.set(rx, 0, rz, 'XYZ')).setPosition(x, y, z); this.m[k].setMatrixAt(p.i, M.multiplyMatrices(R, Q)); };
-      const off = k => this.m[k].setMatrixAt(p.i, zero), lean = run * .16, breathe = p.v < .1 ? Math.sin(p.ph) * .02 : 0;
-      set('torso', 0, .04, 0, lean); set('hips', 0, .02, 0, 0); set('head', 0, .6, lean * .55, 0); set('hair', 0, .6, lean * .55, 0); set('face', 0, .6, lean * .55, 0); if (p.fem) { set('lhair', 0, .6, lean * .55, 0); sit ? off('skirt') : set('skirt', 0, .02, 0, 0); } else { off('lhair'); off('skirt'); }
-      if (p.hat) set('hat', 0, .6, lean * .55, 0); else this.m.hat.setMatrixAt(p.i, zero);
-      const la = p.wave ? -2.8 + Math.sin(p.ph * 6) * .3 : sit ? -.55 : air ? -1.1 : -s * 1.05, ra = sit ? -.55 : air ? -1.1 : s * 1.05;
-      for (const k of ['arm', 'slv']) { set(k + 'L', .25, .5, lean * .4, la, .1 + breathe); set(k + 'R', -.25, .5, lean * .4, ra, -.1 - breathe); }
-      const ll = sit ? -1.45 : air ? -.6 : s, lr = sit ? -1.45 : air ? .5 : -s;
-      for (const k of ['leg', 'sho']) { set(k + 'L', .1, 0, 0, ll); set(k + 'R', -.1, 0, 0, lr); }
-    }
-    for (const k in this.m) { this.m[k].count = n; this.m[k].instanceMatrix.needsUpdate = true; }
-  }
-}
+export { People };

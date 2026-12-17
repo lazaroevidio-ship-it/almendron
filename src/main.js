@@ -1,15 +1,16 @@
 import * as THREE from 'three';
-import { ground, buildWorld, SX, SZ, WALL_Z, solids, posts, blocks, rnd, pick, clamp, cyl, ball, merge, paint, glowTex } from './world.js';
+import { ground, buildWorld, SX, SZ, WALL_Z, solids, posts, lamps, bultos, blocks, rnd, pick, clamp, cyl, ball, merge, paint, glowTex } from './world.js';
 import { makePost } from './post.js';
 import { initCars, makeCar, syncCar, setDriver, bust, TYPES, People } from './actors.js';
 import { makeTalk, STORIES } from './talk.js';
+import { WHO } from './story.js';
 import { startAudio, tickAudio, sfx, toggleRadio } from './audio.js';
 
 const $ = id => document.getElementById(id), TAU = Math.PI * 2, wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI, hyp = Math.hypot;
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .95;
 let ratio = Math.min(devicePixelRatio || 1, 1.5);
-const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, .15, 2200);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, .18, 1800);
 const post = makePost(renderer); let usePost = true;
 const resize = () => { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); post.size(); }; addEventListener('resize', resize); resize();
 const world = buildWorld(scene); world.update(16.6, 0, 0, 0);
@@ -66,6 +67,13 @@ function pushOut(o, r, hit) {
 }
 const inSolid = (x, z, y = 0) => solids.some(s => s.h > y && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1);
 const sees = (ax, az, bx, bz) => { const n = Math.ceil(hyp(bx - ax, bz - az) / 4); for (let i = 1; i < n; i++) if (inSolid(ax + (bx - ax) * i / n, az + (bz - az) * i / n, 2)) return false; return true; };
+// cuánto estorba lo que hay entre la cámara y una persona
+const muro = (x, z, y, m) => solids.some(s => { const M = y > 3.9 ? Math.max(m, 1.35) : m; return s.h > y && x > s.x0 - M && x < s.x1 + M && z > s.z0 - M && z < s.z1 + M; });
+function tapa(c, p, peso) {
+  let m = muro(c.x, c.z, 1.5, .4) ? 9 : 0; const dx = p.x - c.x, dz = p.z - c.z, d = hyp(dx, dz) || 1, toca = (x, z, r) => { const f = ((x - c.x) * dx + (z - c.z) * dz) / d; return f > -r && f < d - .25 && Math.abs((x - c.x) * dz - (z - c.z) * dx) / d < r; };
+  for (let q = 0; q < d - .3; q += .2) if (muro(c.x + dx / d * q, c.z + dz / d * q, 1.5, .1)) { m += 6; break; } for (const o of posts) if (toca(o.x, o.z, o.r + .16)) m += 4; for (const o of lamps) if (toca(o[0], o[2], .3)) m += 3; for (const o of bultos) if (toca(o.x, o.z, o.r)) m += 1.5;
+  for (const o of cars) if (o.mode !== 'off' && Math.abs(o.x - c.x) < 9 && Math.abs(o.z - c.z) < 9) for (const f of o.off) if (toca(o.x + Math.sin(o.h) * f, o.z + Math.cos(o.h) * f, o.r + .2)) { m += 3; break; } for (const o of people.list) if (o.show && o !== p && Math.abs(o.x - c.x) < 5 && Math.abs(o.z - c.z) < 5 && toca(o.x, o.z, .34)) m += 2; return m * (peso || .15);
+}
 const addVel = (c, ix, iz) => { const s = Math.sin(c.h), k = Math.cos(c.h); c.v += ix * s + iz * k; c.lat += ix * -k + iz * s; };
 function bounce(c, nx, nz) { // rebote contra algo fijo
   const s = Math.sin(c.h), k = Math.cos(c.h), vx = s * c.v - k * c.lat, vz = k * c.v + s * c.lat, vn = vx * nx + vz * nz; if (vn >= 0) return 0;
@@ -100,7 +108,7 @@ carros('todos');
 const talk = makeTalk({
   world, get keys() { return keys; }, sees, carros, desfile, yaw: () => yaw, pitch: () => pitch, setYaw: a => { yaw = a; pitch = .16; cam.user = 0; },
   G, me, people, scene, save, persist, sfx, mine, nearWalk: (x, z) => nearWalk(x, z), leave: f => leave(f), toast: (a, b) => toast(a, b), say: (a, b) => say(a, b),
-  turn: (a, p, dt) => { yaw += wrap(a - yaw) * Math.min(1, dt * 5); pitch += (p - pitch) * Math.min(1, dt * 5); camIdle = 0; }, onEnd: () => { G.state = 'end'; document.body.className = 'end'; document.exitPointerLock && document.exitPointerLock(); }
+  mirar: a => { yaw = a; pitch = .16; camIdle = 0; cam.user = 0; }, tapa: (a, b, w) => tapa(a, b, w), onEnd: () => { G.state = 'end'; document.body.className = 'end'; document.exitPointerLock && document.exitPointerLock(); }
 });
 const goalAt = (x, z, r) => { goal.visible = arrow.visible = true; goal.position.set(x, .15, z); goal.scale.set(r, .9, r); arrow.position.set(x, 3.1 + Math.sin(G.t * 4) * .2, z); arrow.rotation.y = G.t * 2; };
 
@@ -240,7 +248,7 @@ function stepMe(dt) {
   const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0); camIdle += dt;
   if (G.cine) { if (G.dlg) talk.stepDlg(dt, press); return; } if (G.dlg || G.fade > 0) { me.v = 0; if (me.car) { physics(me.car, 0, 0, true, dt); me.x = me.car.x; me.z = me.car.z; } if (G.dlg) talk.stepDlg(dt, press); return; }
   if (me.car) {
-    const c = me.car; physics(c, f, r, !!keys.Space, dt); const s = Math.sin(c.h), k = Math.cos(c.h); me.show = !!c.T.open; me.pose = 'sit'; me.h = c.h; me.v = 0; me.x = c.x; me.z = c.z; G.thr = Math.abs(f);
+    const c = me.car; physics(c, f, r, !!keys.Space, dt); const s = Math.sin(c.h), k = Math.cos(c.h); me.show = !!c.T.open; me.pose = c.T.open ? 'maneja' : 'sit'; me.h = c.h; me.v = 0; me.x = c.x; me.z = c.z; G.thr = Math.abs(f);
     if (camIdle > 1.1 && Math.abs(c.v) > 2) { yaw += wrap(c.h + (c.v < -2 ? Math.PI : 0) - yaw) * Math.min(1, dt * 3); pitch += (.17 - pitch) * Math.min(1, dt * 2); }
     if (press.KeyE) leave(); else if (press.KeyH) { sfx.horn(true); } if (press.KeyR) toast(toggleRadio() ? 'Radio encendida' : 'Radio apagada', ''); return;
   }
@@ -251,12 +259,13 @@ function stepMe(dt) {
   if (best && Math.abs(best.v) < 7) { prompt(`<kbd>E</kbd> Montarse · ${best.T.name}`); if (press.KeyE) enter(best); }
   else if (G.stars < 1) { let q = null, qd = 1.9; for (const p of people.list) if (p.b && !(p.down > 0)) { const d = hyp(p.x - me.x, p.z - me.z); if (d < qd) { qd = d; q = p; } } if (q) { prompt('<kbd>F</kbd> Conversar'); if (press.KeyF && !MISSIONS.some(m => !G.story && hyp(me.x - m.x, me.z - m.z) < 2.4)) { press.KeyF = false; talk.chat(q); } } }
 }
-const tgt = new THREE.Vector3(), cp = new THREE.Vector3(), cl = new THREE.Vector3();
+let camD = 4, luz = null; const tgt = new THREE.Vector3(), cl = new THREE.Vector3();
 function stepCam(dt) {
-  if (G.cine) { camIdle = 0; return talk.cine(cam, dt); }
+  luz = null; if (G.cine) { camIdle = 0; me.oculto = false; return talk.cine(cam, dt); }
+  if (talk.cara) { me.oculto = false; luz = talk.plano(cam, dt); return; }
   const c = me.car, D = c ? dist + 2.4 + (c.type === 'guagua' ? 5 : 0) + Math.abs(c.v) * .05 : dist * .82, hgt = c ? (c.type === 'guagua' ? 3 : 1.75) : 1.62; const cs = Math.cos(pitch), dx = -Math.sin(yaw) * cs, dz = -Math.cos(yaw) * cs, dy = Math.sin(pitch);
-  const bx = me.x, bz = me.z, by = me.y * .6 + hgt; let d = D; for (let q = .6; q < D; q += .3) if (inSolid(bx + dx * (q + .4), bz + dz * (q + .4), by + dy * q)) { d = Math.max(.9, q); break; }
-  cp.set(bx + dx * d, Math.max(.35, by + dy * d), bz + dz * d); const sn = !cam.user; cam.user = 1; const k = sn ? 1 : 1 - Math.exp(-dt * 22); cam.position.lerp(cp, d < D - .4 ? 1 : k); tgt.set(bx, by, bz); cl.lerp(tgt, sn ? 1 : 1 - Math.exp(-dt * 30));
+  const bx = me.x, bz = me.z, by = me.y * .6 + hgt; let d = D; const mg = muro(bx, bz, by, .4) ? .12 : .4; for (let q = .15; q < D; q += .12) if (muro(bx + dx * q, bz + dz * q, by + dy * q, mg)) { d = Math.max(.35, q - .12); break; }
+  const sn = !cam.user; cam.user = 1; camD = sn || d < camD ? d : camD + (d - camD) * (1 - Math.exp(-dt * 4)); tgt.set(bx, by, bz); cl.lerp(tgt, sn ? 1 : 1 - Math.exp(-dt * 30)); cam.position.set(cl.x + dx * camD, Math.max(.35, cl.y + dy * camD), cl.z + dz * camD); me.oculto = !c && camD < 1;
   shake *= Math.exp(-dt * 6); cam.lookAt(cl.x + (Math.random() - .5) * shake, cl.y + (Math.random() - .5) * shake, cl.z); const fov = 62 + (c ? Math.min(16, Math.abs(c.v) * .5) : 0); if (Math.abs(cam.fov - fov) > .05) { cam.fov += (fov - cam.fov) * Math.min(1, dt * 4); cam.updateProjectionMatrix(); }
 }
 
@@ -279,7 +288,7 @@ const txt = (id, t) => { const e = $(id); if (e._t !== t) { e._t = t; e.innerHTM
 function hud(dt) {
   if ((toastT -= dt) < 0) $('toast').classList.remove('on'); if ((sayT -= dt) < 0) $('say').className = ''; txt('money', (G.story ? G.story.cash : save.money).toLocaleString('es')); const hh = Math.floor(G.hour), mm = Math.floor(G.hour % 1 * 6) * 10; txt('clock', `${(hh + 11) % 12 + 1}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'a. m.' : 'p. m.'}`);
   const n = Math.floor(G.stars); txt('stars', n ? '★'.repeat(n) + '<i>' + '★'.repeat(3 - n) + '</i>' : ''); $('stars').classList.toggle('hid', G.hide > 1 && G.found);
-  txt('prompt', promptH); $('prompt').style.opacity = promptH ? 1 : 0; const M = G.mission, Y = G.story; document.body.classList.toggle('cine', !!G.cine && !G.sea); document.body.classList.toggle('mar', !!G.sea || me.z < -900); document.body.classList.toggle('era', !!(G.story && G.story.s.era)); const Q = G.sea, pts5 = v => '●'.repeat(Math.round(clamp(v, 0, 1) * 5)) + '○'.repeat(5 - Math.round(clamp(v, 0, 1) * 5)); if (Q) $('bruj').style.transform = `rotate(${yaw - Math.PI}rad)`; txt('mood', Q ? (Q.m.tormenta ? 'agua dentro ' + pts5(Q.lleno) : 'agua para beber ' + pts5(Q.agua) + ' · balsa ' + pts5(Q.casco)) : Y && Y.s.steps[Y.i] && Y.s.steps[Y.i].guardias ? 'sospecha ' + pts5(Y.alerta || 0) : Y ? 'ánimo ' + '●'.repeat(Math.round(Y.mood / 2)) + '○'.repeat(5 - Math.round(Y.mood / 2)) : `cafecitos ${save.cafe.length}/${CAFE.length}`); txt('obj', Y ? talk.text : M ? `${M.steps[M.i].t}${M.steps[M.i].cp ? ` · ${M.i + 1}/${M.steps.length}` : ''}` : 'Sigue los puntos verdes del mapa'); txt('time', M && M.time > 0 ? `${Math.floor(M.time / 60)}:${String(Math.floor(M.time % 60)).padStart(2, '0')}` : ''); $('time').classList.toggle('low', !!M && M.time < 15);
+  txt('prompt', promptH); $('prompt').style.opacity = promptH ? 1 : 0; const M = G.mission, Y = G.story; document.body.classList.toggle('cine', !!G.cine && !G.sea); document.body.classList.toggle('habla', !!G.dlg); document.body.classList.toggle('mar', !!G.sea || me.z < -900); document.body.classList.toggle('era', !!(G.story && G.story.s.era)); const Q = G.sea, pts5 = v => '●'.repeat(Math.round(clamp(v, 0, 1) * 5)) + '○'.repeat(5 - Math.round(clamp(v, 0, 1) * 5)); if (Q) $('bruj').style.transform = `rotate(${yaw - Math.PI}rad)`; txt('mood', Q ? (Q.m.tormenta ? 'agua dentro ' + pts5(Q.lleno) : 'agua para beber ' + pts5(Q.agua) + ' · balsa ' + pts5(Q.casco)) : Y && Y.s.steps[Y.i] && Y.s.steps[Y.i].guardias ? 'sospecha ' + pts5(Y.alerta || 0) : Y ? 'ánimo ' + '●'.repeat(Math.round(Y.mood / 2)) + '○'.repeat(5 - Math.round(Y.mood / 2)) : `cafecitos ${save.cafe.length}/${CAFE.length}`); txt('obj', Y ? talk.text : M ? `${M.steps[M.i].t}${M.steps[M.i].cp ? ` · ${M.i + 1}/${M.steps.length}` : ''}` : 'Sigue los puntos verdes del mapa'); txt('time', M && M.time > 0 ? `${Math.floor(M.time / 60)}:${String(Math.floor(M.time % 60)).padStart(2, '0')}` : ''); $('time').classList.toggle('low', !!M && M.time < 15);
   $('speed').style.display = me.car ? '' : 'none'; if (me.car) txt('kmh', String(Math.round(Math.abs(me.car.v) * 3.6))); drawMap();
 }
 
@@ -289,7 +298,12 @@ const gfx = () => { usePost = save.gfx !== 'ligero'; ratio = Math.min(devicePixe
 $('gfx').onclick = () => { save.gfx = { alto: 'ligero', ligero: '' }[save.gfx] ?? 'alto'; persist(); gfx(); };
 
 // ---------- bucle ----------
-let last = performance.now(), fpsT = 0, fpsN = 0;
+let last = performance.now(), antes = last, media = 0, muestras = [], malas = 0, nivel = 0;
+function calidad(ms) { // baja de a poco, solo si va lento de forma sostenida, y antes de dibujar para que no parpadee
+  if (muestras.push(ms) < 150) return; media = muestras.sort((a, b) => a - b)[75]; muestras = []; if (save.gfx || media < 27) { malas = 0; return; } if (++malas < 2) return; malas = 0; nivel++;
+  if (nivel === 1) { ratio = Math.min(ratio, 1); resize(); } else if (nivel === 2) { usePost = false; } else if (nivel === 3) { ratio = Math.min(ratio, .8); resize(); } else if (nivel === 4) { world.sun.shadow.mapSize.set(1024, 1024); if (world.sun.shadow.map) { world.sun.shadow.map.dispose(); world.sun.shadow.map = null; } }
+}
+$('c').addEventListener('webglcontextlost', e => { e.preventDefault(); toast('Se perdió la imagen', 'La tarjeta gráfica se reinició. Volviendo…'); setTimeout(() => location.reload(), 2500); });
 function sim(dt) {
   G.t += dt; G.hour = (G.hour + dt / 32) % 24; promptH = ''; stepMe(dt); for (const c of cars) if (c !== me.car && c.mode !== 'police') stepTraffic(c, dt); stepPolice(dt); carPairs(); if (me.car) { me.x = me.car.x; me.z = me.car.z; } for (const p of people.list) stepPed(p, dt); stepMission(dt); talk.step(dt, press, prompt, goalAt);
   for (const c of CAFE) if (c.m.visible && !G.story) { c.m.rotation.y = G.t * 2; c.m.position.y = 1.15 + Math.sin(G.t * 3 + c.i) * .12; if (hyp(me.x - c.x, me.z - c.z) < (me.car ? 2.6 : 1.5)) { c.m.visible = false; save.cafe.push(c.i); money(100); sfx.coin(); toast('¡Un cafecito!', save.cafe.length === CAFE.length ? 'Los encontraste todos. ¡Qué clase de nota!' : '+100 pesos', true); } }
@@ -300,16 +314,20 @@ function view(dt) {
   for (const c of cars) syncCar(c, dt); const rx = me.x, rz = me.z, ry = me.y; if (me.car && me.car.T.open) { const c = me.car, s = Math.sin(c.h), k = Math.cos(c.h); me.x = c.x + k * .38; me.z = c.z - s * .38; me.y = .4; }
   const ms = G.mission && G.mission.steps[G.mission.i], inCar = !!(me.car && (ms && ms.rider === 'out' || G.story && G.story.phase === 1)); // el pasajero viaja detrás
   if (inCar && fare.parent !== me.car.tilt) { const T = me.car.T; fare.geometry.dispose(); fare.geometry = bust(-T.sx, T.sy, me.car.type === 'guagua' ? 2.9 : T.sz - .92, { arms: false, long: rider.fem }); me.car.tilt.add(fare); } else if (!inCar && fare.parent) fare.removeFromParent();
-  for (const p of people.list) p.gy = p.pose === 'sit' ? 0 : (p.gy || 0) + (ground(p.x, p.z) - (p.gy || 0)) * Math.min(1, dt * 14); people.update(dt); me.x = rx; me.z = rz; me.y = me.car ? 0 : ry;
-  const night = G.night = world.update(G.hour, G.t, me.x, me.z, G.dark, G.storm, G.flash); talk.vista(dt, cam); CM.carMat.envMapIntensity = .95 - night * .8; CM.glassMat.envMapIntensity = 1 - night * .85; CM.beamMat.opacity = night * .5; for (const c of cars) c.beam.visible = night > .02 && c.mode !== 'parked'; const hc = me.car; head.intensity = hc ? night * 160 : 0; if (hc) { const s = Math.sin(hc.h), k = Math.cos(hc.h); head.position.set(hc.x + s * 2.4, 1, hc.z + k * 2.4); head.target.position.set(hc.x + s * 20, .2, hc.z + k * 20); } world.sky.position.copy(cam.position); for (const c of CAFE) c.m.visible = !G.story && !save.cafe.includes(c.i);
+  for (const p of people.list) if (p.b && !p.hold) p.mira = !me.car && Math.abs(p.x - me.x) < 4 && Math.abs(p.z - me.z) < 4 ? me : null; for (const p of people.list) p.gy = p.pose === 'sit' || p.pose === 'suelo' || p.pose === 'maneja' ? 0 : (p.gy || 0) + (ground(p.x, p.z) - (p.gy || 0)) * Math.min(1, dt * 14); cam.updateMatrixWorld(); people.update(dt, { x: cam.position.x, y: cam.position.y, z: cam.position.z, e: cam.matrixWorld.elements }); me.x = rx; me.z = rz; me.y = me.car ? 0 : ry;
+  const night = G.night = world.update(G.hour, G.t, me.x, me.z, G.dark, G.storm, G.flash); talk.vista(dt, cam); CM.carMat.envMapIntensity = .95 - night * .8; CM.glassMat.envMapIntensity = 1 - night * .85; CM.beamMat.opacity = night * .5; for (const c of cars) c.beam.visible = night > .02 && c.mode !== 'parked'; const hc = me.car; const foco = !hc && !G.cine && me.show && G.state === 'play' && me.z > -900; head.intensity = hc ? night * 160 : foco ? night * (luz ? 4 : 3.4) : 0; if (foco && night > .01) { const q = luz || { x: me.x, y: 1.2, z: me.z }; head.position.copy(cam.position); head.position.y += .7; head.target.position.set(q.x, q.y, q.z); } if (hc) { const s = Math.sin(hc.h), k = Math.cos(hc.h); head.position.set(hc.x + s * 2.4, 1, hc.z + k * 2.4); head.target.position.set(hc.x + s * 20, .2, hc.z + k * 20); } world.sky.position.copy(cam.position); for (const c of CAFE) c.m.visible = !G.story && !save.cafe.includes(c.i);
 }
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now; if (G.manual) return;
   if (G.state === 'play') { const n = dt > .025 ? 2 : 1; for (let i = 0; i < n; i++) sim(dt / n); stepCam(dt); view(dt); hud(dt); }
   else if (G.state === 'menu') { G.t += dt; for (const c of cars) if (c.mode === 'ai') stepTraffic(c, dt); for (const p of people.list) stepPed(p, dt); const a = G.t * .045; cam.position.set(-4 + Math.sin(a) * 14, 7.5 + Math.sin(a * 2), -30 - Math.cos(a) * 3); cam.lookAt(26, 4.5, 12); view(dt); }
   tickAudio({ paused: G.state !== 'play', inCar: !!me.car, speed: me.car ? Math.abs(me.car.v) : 0, throttle: G.thr || 0, storm: G.storm, sea: Math.max(0, me.z - WALL_Z), siren: G.stars >= 1 ? clamp(1 - (G.near || 999) / 90, 0, 1) : 0 });
+  const real = now - antes; antes = now; if (G.state === 'play' && document.hasFocus() && real < 120 && !(G.fade > 0)) calidad(real);
   if (G.state !== 'pause' && G.state !== 'end') draw();
-  fpsT += dt; fpsN++; if (fpsT > 3) { const f = fpsN / fpsT; G.fps = f; if (G.state === 'play' && document.hasFocus()) { if (f < 40 && usePost && save.gfx !== 'alto') usePost = false; else if (f < 34 && ratio > .7) { ratio = Math.max(.7, ratio - .2); resize(); } else if (f < 26 && world.sun.shadow.mapSize.x > 1024) { world.sun.shadow.mapSize.set(1024, 1024); world.sun.shadow.map && world.sun.shadow.map.dispose(); world.sun.shadow.map = null; } } fpsT = fpsN = 0; }
+  G.fps = 1000 / (media || 16);
 }
+talk.sea.calienta(() => { for (const p of [true, false]) { const v = usePost; usePost = p; draw(); usePost = v; } }); // deja listos los materiales: así no se congela al encender una luz
 requestAnimationFrame(frame); $('load').remove();
-window.__g = { talk, STORIES, G, me, cars, mine, people, police, keys, press, MISSIONS, save, sim, view, stepCam, hud, enter, leave, crime, play, renderer, scene, cam, startMission, inSolid, setCam: (y, p) => { yaw = y; pitch = p; camIdle = -99; }, render: () => draw(), gfx: v => usePost = v };
+const RC = new THREE.Raycaster(); // pruebas: qué tapa la vista hacia un punto
+const ray = (x, y, z) => { scene.updateMatrixWorld(); const d = new THREE.Vector3(x, y, z).sub(cam.position), l = d.length(); RC.set(cam.position, d.normalize()); RC.camera = cam; RC.far = l - .35; const q = RC.intersectObjects(scene.children.filter(o => o.isMesh && !o.isInstancedMesh && o.visible && !o.material.transparent && o !== world.sky), false)[0]; return q ? q.distance.toFixed(1) + " m" : 0; };
+window.__g = { WHO, ray, talk, STORIES, G, me, cars, mine, people, police, keys, press, MISSIONS, save, sim, view, stepCam, hud, enter, leave, crime, play, renderer, scene, cam, startMission, inSolid, setCam: (y, p) => { yaw = y; pitch = p; camIdle = -99; }, render: () => draw(), gfx: v => usePost = v };

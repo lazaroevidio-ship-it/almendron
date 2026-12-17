@@ -12,7 +12,8 @@ export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const SX = [-234, -174, -114, -57, 0, 57, 114, 174, 234].map(p => ({ p, hw: p === 0 ? 13 : 6, lane: p === 0 ? 8.6 : 2.6 }));
 export const SZ = [0, 66, 126, 186, 246, 306].map(p => ({ p, hw: p === 0 ? 9 : 6, lane: p === 0 ? 4 : 2.6 }));
 export const WALL_Z = -14;
-export function ground(x, z) { // altura del suelo: calle, acera, parque o paseo
+export const arena = (x, z) => { const d = -994 + Math.sin(x * .06) * 3 + Math.sin(x * .17) - z; return Math.max(-4, Math.min(d * .22 - 2.9, .02, d * .02 - .1)); };
+export function ground(x, z) { if (z < -980) return arena(x, z); // altura del suelo: calle, acera, parque o paseo
   if (z < -9) return z > -14 ? .18 : 0; if (Math.abs(x) < 4.5 && z > 13 && z < 296) { for (const s of SZ) if (Math.abs(z - s.p) < s.hw + 4) return 0; return .34; }
   for (const s of SX) if (Math.abs(x - s.p) < s.hw && z < 312) return 0; for (const s of SZ) if (Math.abs(z - s.p) < s.hw) return 0; return .19;
 }
@@ -20,6 +21,7 @@ export const solids = [];   // cajas {x0,x1,z0,z1,h}
 export const posts = [];    // círculos {x,z,r}
 export const blocks = [];   // manzanas con acera, para los peatones
 export const lamps = [];
+export const bultos = [];  // macetas: no chocan, pero tapan la cámara
 
 const C = h => new THREE.Color(h);
 export function paint(g, color) {
@@ -173,7 +175,7 @@ export function buildWorld(scene) {
         for (let q = 0; q <= bays; q++) { At(clamp(q * bw, .3, len - .3), gh / 2, .1, .55, gh, .22, trim); At(clamp(q * bw, .35, len - .35), gh - .45, .14, .7, .22, .34, trim); } for (const e of [.2, len - .2]) At(e, (gh + H) / 2, .07, .4, H - gh, .16, trim);
         for (let q = 0; q < bays; q++) {
           const s = (q + .5) * bw; if (rnd() > .72) { const t = pick(['#c8372d', '#1f7a5a', '#2462a8', '#e0a02c']); for (let k = -3; k <= 3; k++) At(s + k * .42, 3.05, .72, .42, .05, 1.35, k % 2 ? '#f6f1e4' : t, .42); }
-          if (rnd() > .8) { At(s + 1.5, .45, .55, .42, .5, .42, '#a5532f'); for (let k = 0; k < 3; k++) S.push(ball(.26, a[0] + ux * (s + 1.5) + n[0] * .55 + (rnd() - .5) * .25, .9 + k * .16, a[1] + uz * (s + 1.5) + n[2] * .55 + (rnd() - .5) * .25, pick(['#3f7a36', '#4d8a3f', '#5d9a48']), 1, 7)); }
+          if (rnd() > .8) { At(s + 1.5, .45, .55, .42, .5, .42, '#a5532f'); bultos.push({ x: a[0] + ux * (s + 1.5) + n[0] * .55, z: a[1] + uz * (s + 1.5) + n[2] * .55, r: .45 }); for (let k = 0; k < 3; k++) S.push(ball(.26, a[0] + ux * (s + 1.5) + n[0] * .55 + (rnd() - .5) * .25, .9 + k * .16, a[1] + uz * (s + 1.5) + n[2] * .55 + (rnd() - .5) * .25, pick(['#3f7a36', '#4d8a3f', '#5d9a48']), 1, 7)); }
         }
         if (useRail) for (let f = 0; f < floors; f++) if (rnd() > .25) {
           const y = gh + f * fh + .12, d = 1.05, i0 = rnd() > .5 ? 0 : 1, L = len - i0 * 4; if (L < 3) continue;
@@ -319,7 +321,7 @@ export function buildWorld(scene) {
   const frT = tex(canvas(128, 256, (g, w, h) => { g.lineCap = 'round'; for (let y = 6; y < 250; y += 4.5) { const L = 60 * Math.sin(.35 + (1 - y / 256) * 2.5); for (const s of [-1, 1]) { g.strokeStyle = pick(['#4f8a3a', '#3d7433', '#6ba04a']); g.lineWidth = 3.6; g.beginPath(); g.moveTo(64, y); g.quadraticCurveTo(64 + s * L * .5, y - 12, 64 + s * L, y - 4); g.stroke(); } } g.strokeStyle = '#8a9a52'; g.lineWidth = 5; g.beginPath(); g.moveTo(64, 0); g.lineTo(64, 256); g.stroke(); }), false);
   add(F.leaf.geo(), new THREE.MeshLambertMaterial({ map: leafT, alphaTest: .45, vertexColors: true, side: 2 })); add(merge(fronds), new THREE.MeshLambertMaterial({ map: frT, alphaTest: .4, vertexColors: true, side: 2 }));
   const tileT = tex(canvas(256, 256, (g, w, h) => { for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) { const v = 205 + rnd() * 35; g.fillStyle = `rgb(${v},${v - 4},${v - 12})`; g.fillRect(x * 64, y * 64, 64, 64); } stains(g, w, h, 26, .22); g.strokeStyle = 'rgba(70,62,52,.55)'; g.lineWidth = 2.5; for (let k = 0; k <= 4; k++) { g.beginPath(); g.moveTo(k * 64, 0); g.lineTo(k * 64, h); g.moveTo(0, k * 64); g.lineTo(w, k * 64); g.stroke(); } }));
-  add(F.tile.geo(), new THREE.MeshLambertMaterial({ map: tileT, vertexColors: true }), false);
+  add(F.tile.geo(), new THREE.MeshLambertMaterial({ map: tileT, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), false);
   add(F.rail.geo(), new THREE.MeshLambertMaterial({ map: railTex(), alphaTest: .4, side: 2, vertexColors: true }), false);
   const sm = new THREE.MeshLambertMaterial({ vertexColors: true, side: 2 }), cells = {}; // por zonas, para no dibujar lo que no se ve
   for (const g of S) { g.computeBoundingBox(); const c = g.boundingBox.getCenter(new THREE.Vector3()), k = Math.round(c.x / 80) + '_' + Math.round(c.z / 80); (cells[k] = cells[k] || []).push(g); }
@@ -391,7 +393,7 @@ export function buildWorld(scene) {
       const night = clamp((.06 - el) / .22, 0, 1);
       U.t.value = t; U.sun.value.copy(dir); U.top.value.copy(mx(1)); U.hor.value.copy(mx(2)); U.sunC.value.copy(mx(3)).multiplyScalar(1 - night * .9); U.night.value = night;
       const l = el > -.06 ? dir : new THREE.Vector3(.4, .8, -.45).normalize(); // de noche, la luna
-      sun.color.copy(mx(3)); sun.intensity = ml(4) * (el > -.06 ? clamp((el + .06) * 9, .12, 1) : clamp((-.06 - el) * 9, .12, 1)); hemi.color.copy(mx(5)); hemi.intensity = ml(6);
+      sun.color.copy(mx(3)); sun.intensity = ml(4) * (el > -.06 ? clamp((el + .06) * 9, .12, 1) : clamp((-.06 - el) * 9, .12, 1)); hemi.color.copy(mx(5)); hemi.intensity = ml(6) + night * .75;
       const sx = Math.round(fx / 2) * 2, sz = Math.round(fz / 2) * 2; sun.target.position.set(sx, 0, sz); sun.position.set(sx + l.x * 190, Math.max(l.y, .16) * 190, sz + l.z * 190);
       if (storm) { const g = C('#2a323e').lerp(C('#aebbd0'), (flash || 0) * .7); U.top.value.lerp(g, .85); U.hor.value.lerp(g, .9); hemi.intensity = hemi.intensity * .8 + (flash || 0) * 3; sun.intensity *= .35; } scene.fog.near = storm ? 12 : 130; scene.fog.far = storm ? 210 : 720;
       scene.fog.color.copy(U.hor.value); for (const m of litMats) m.emissiveIntensity = night * (dark ? 0 : .95); halo.opacity = dark ? 0 : night; pool.opacity = dark ? 0 : night * .6;

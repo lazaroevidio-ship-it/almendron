@@ -1,6 +1,6 @@
 // Decorados y travesía: balsa, mar, tormenta, flota, costa de la Florida, multitud y velas.
 import * as THREE from 'three';
-import { box, cyl, ball, merge, paint, rnd, pick, clamp } from './world.js';
+import { arena, box, cyl, ball, merge, paint, rnd, pick, clamp } from './world.js';
 import { bust } from './actors.js';
 const hyp = Math.hypot, mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: 2 });
 export const SEA_Y = -2.4;
@@ -34,22 +34,22 @@ export function makeSea(ctx) {
   const vela = new THREE.PointLight('#ff9a3c', 0, 9, 1.3), llama = M(merge([cyl(.035, .035, .22, 0, 0, 0, '#f4efe0', 8)])), fuego = M(new THREE.SphereGeometry(.035, 8, 8).scale(1, 2, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffc46a').multiplyScalar(3) })); vela.visible = false; scene.add(vela); // una luz apagada también cuesta: solo existe en su escena
   const crowd = Array.from({ length: 60 }, () => { const p = people.add({ show: false, hat: rnd() > .9 }); p.static = true; return p; }); let amp = 0;
 
-  const A = { raft, fl, amp: () => amp, crowd,
+  const A = { raft, fl, amp: () => amp, crowd, calienta(f) { f(); vela.visible = true; const v = [raft, fl, rain, fuego, llama, av].map(o => [o, o.visible]); raft.remove(lamp); for (const [o] of v) o.visible = true; f(); for (const [o, x] of v) o.visible = x; raft.add(lamp); vela.visible = false; },
     clear() { for (const o of [raft, fl, av, sola, llama, fuego, rain, ...fins, ...bots, ...flota]) o.visible = false; vela.intensity = lamp.intensity = 0; vela.visible = vela.on = false; for (const p of crowd) p.show = false; G.sea = null; G.storm = 0; G.flash = 0; amp = 0; A.modo = null; },
     decor(o) { // prepara un escenario a partir de las marcas del guion
       const { who } = ctx; if (o.gente) { A.modo = o.gente; crowd.forEach((p, i) => { const k = o.gente === 'orilla'; if (k && i > 24) return; Object.assign(p, { show: true, y: 0, pose: 'walk', wave: rnd() > (k ? .7 : .45), x: k ? -186 + rnd() * 32 : -112 + rnd() * 78, z: k ? -12.8 + rnd() * 3.4 : -12.6 + rnd() * 20, h: k ? Math.PI + (rnd() - .5) * .6 : -Math.PI / 2 + (rnd() - .5) * .5, v: k ? 0 : .8 }); }); }
-      const at = (p, n, x, z, h, y = 0, pose = 'walk') => { people.look(p, who[n].look); Object.assign(p, { x, z, h, y, pose, v: 0, show: true, wave: false }); };
+      const at = (p, n, x, z, h, y = 0, pose = 'walk') => { people.look(p, who[n].look); Object.assign(p, { x, z, h, y, pose, v: 0, show: true, wave: false, mira: null, nombre: n }); };
       if (o.velas) { at(pool[1], 'Caridad', -95.6, 133.1, 1.2); at(pool[2], 'Ale', -94, 132.6, -1.6); llama.visible = fuego.visible = true; llama.position.set(-94.9, 1.05, 132.5); fuego.position.set(-94.9, 1.22, 132.5); vela.position.set(-94.9, 1.35, 132.3); vela.on = vela.visible = true; } else vela.on = vela.visible = false;
       if (o.flota) { amp = .4; for (const f of flota) f.visible = true; } if (o.sola) { amp = .45; sola.visible = true; } if (o.florida) { fl.visible = true; amp = .25; }
       if (o.pareja) { at(pool[1], 'Juanito', -150.45, -14.25, Math.PI + .15, .78, 'sit'); at(pool[2], 'Yesenia', -149.75, -14.25, Math.PI - .2, .78, 'sit'); } if (o.malecon) at(pool[1], 'Caridad', -150, -14.25, Math.PI, .78, 'sit');
-      if (o.florida) { at(pool[1], ctx.yo() === 'Yesenia' ? 'Juanito' : 'Yesenia', 2.4, -1003.6, 2.6, 0, 'sit'); at(pool[2], 'Ramón', 4.6, -1004.4, 2.2, 0, 'sit'); at(pool[3], 'Ale', .6, -1005.2, 2.9, 0, 'sit'); for (const p of pool.slice(1, 4)) p.y = -.42; raft.visible = true; raft.position.set(9, -.5, -1000); raft.rotation.set(.05, 2.4, .1); }
+      if (o.florida) { at(pool[1], ctx.yo() === 'Yesenia' ? 'Juanito' : 'Yesenia', 2.4, -1003.6, 2.6, 0, 'suelo'); at(pool[2], 'Ramón', 4.6, -1004.4, 2.2, 0, 'suelo'); at(pool[3], 'Ale', .6, -1005.2, 2.9, 0, 'suelo'); for (const p of pool.slice(1, 4)) p.y = arena(p.x, p.z) - .37; raft.visible = true; raft.position.set(9, -.5, -1000); raft.rotation.set(.05, 2.4, .1); }
     },
     start(st, f) { // etapa de navegación
       const m = st.mar, R = G.sea = { x: 0, z: m.z0, h: Math.PI, v: 2, p: 0, agua: f.agua ? 1 : .8, casco: 1, lleno: .15, st, m, subs: [...(st.subs || [])], nx: .12, t: 0, aviso: 0, cubo: f.cubo }; raft.visible = true; G.storm = m.tormenta ? 1 : 0; fl.visible = !!m.florida; rain.visible = !!m.tormenta;
-      const names = ['Juanito', 'Yesenia', 'Ramón', 'Ale'].filter(n => n !== ctx.yo()); names.forEach((n, i) => { people.look(pool[i + 1], ctx.who[n].look); pool[i + 1].show = true; });
+      const names = ['Juanito', 'Yesenia', 'Ramón', 'Ale'].filter(n => n !== ctx.yo()); names.forEach((n, i) => { people.look(pool[i + 1], ctx.who[n].look); pool[i + 1].show = true; pool[i + 1].nombre = n; pool[i + 1].mira = null; });
       fins.forEach((o, i) => { o.visible = i < (m.aletas || 0); o.a = i * 1.3; o.x = (i % 2 ? 1 : -1) * (12 + rnd() * 20); o.z = m.z0 - 45 - i * 34; }); bots.forEach((o, i) => { o.visible = i < (m.botellas || 0); o.x = (rnd() - .5) * 44; o.z = m.z0 - 30 - i * 33; }); av.visible = false; return R;
     },
-    sit() { const R = G.sea, spots = [[-.75, 1.0], [.75, .9], [-.7, -.75], [.7, -.9]], yo = ctx.yo(), all = [me, pool[1], pool[2], pool[3]]; all.forEach((p, i) => { const o = new THREE.Vector3(spots[i][0], .12, spots[i][1]).applyEuler(raft.rotation).add(raft.position); Object.assign(p, { x: o.x, z: o.z, y: o.y - .12, h: R.h + (i % 2 ? .5 : -.5) * (i > 1 ? 1 : .4), pose: 'sit', v: 0, show: true, gy: 0 }); }); },
+    sit() { const R = G.sea, spots = [[-.75, 1.0], [.75, .9], [-.7, -.75], [.7, -.9]], yo = ctx.yo(), all = [me, pool[1], pool[2], pool[3]]; all.forEach((p, i) => { const o = new THREE.Vector3(spots[i][0], .12, spots[i][1]).applyEuler(raft.rotation).add(raft.position); Object.assign(p, { x: o.x, z: o.z, y: o.y - .12, h: R.h + (i % 2 ? .5 : -.5) * (i > 1 ? 1 : .4), pose: 'suelo', v: 0, show: true, gy: 0 }); }); },
     step(dt, keys, press, libre) { // libre = false mientras alguien habla
       const R = G.sea, m = R.m; R.t += dt; amp += ((m.tormenta ? 1.7 : m.aletas ? .55 : .4) - amp) * Math.min(1, dt);
       if (libre) {
