@@ -126,8 +126,25 @@ export function initCars(env) {
 }
 const CC = [['#e83e8c', '#fff'], ['#1fa5a0', '#f5f1e6'], ['#d8322a', '#fff'], ['#3a7bd0', '#fff'], ['#f2c12e', '#f7f3e8'], ['#7a4fb0', '#fff'], ['#2f8f55', '#f5f1e6'], ['#f07f3c', '#fff'], ['#1d2430', '#d8322a'], ['#8fc8e8', '#fff']];
 const LC = ['#d9d4c4', '#b8362c', '#4a7fb5', '#e3b23c', '#5f8f6a', '#f0f0ee', '#8a4a38'];
-const rider = (T, type, o) => { const b = bust(T.sx, T.sy, T.sz, o); if (type !== 'bici') return b; const g = [b], c = any(PANT); for (const s of [-1, 1]) { const u = (y1, z1, y2, z2, r) => g.push(paint(new THREE.CapsuleGeometry(r, Math.hypot(y2 - y1, z2 - z1), 3, 8).rotateX(Math.atan2(z2 - z1, y2 - y1)).translate(s * .11, (y1 + y2) / 2, (z1 + z2) / 2), c)); u(.98, -.14, .72 + s * .06, .22, .075); u(.72 + s * .06, .22, .3 + s * .1, .04, .06); } return merge(g); };
-export function setDriver(c, o) { c.driver.geometry.dispose(); c.driver.geometry = rider(c.T, c.type, o); }
+const tramo = (a, b, r1, r2, c) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), q = new THREE.CylinderGeometry(r2, r1, d.length(), 8).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize())).translate(...A.add(B).multiplyScalar(.5).toArray()); return paint(q, c); };
+function rider(T, type, o) {
+  if (type !== 'bici') return bust(T.sx, T.sy, T.sz, o); // en la bici, los brazos llegan al manubrio
+  const k = { ...o, skin: o.skin || any(SKIN), shirt: o.shirt || any(SHIRT), arms: false }, g = [bust(T.sx, T.sy, T.sz, k)];
+  for (const s of [-1, 1]) { const h = [s * .2, 1.37, -.1], c = [s * .29, 1.16, .07], m = [s * .25, 1.085, .28], u = [0, 1, 2].map(i => h[i] + (c[i] - h[i]) * .7); g.push(tramo(h, c, .048, .042, k.skin), tramo(c, m, .042, .032, k.skin), ball(.043, ...c, k.skin, 1, 8), ball(.044, ...m, k.skin, .9, 8), tramo(h, u, .068, .066, k.shirt), ball(.07, ...h, k.shirt, 1, 10)); } return merge(g);
+}
+// piernas del ciclista: cadera y pedal fijos, la rodilla se calcula
+const MUS = .41, ESP = .42, BIELA = .165, EJE = .3;
+function piernas(c, o) {
+  const col = o.fem ? o.skin || any(SKIN) : o.pant || any(PANT), piel = [[MUS, .082, .06], [ESP, .058, .04]].map(([l, r1, r2]) => merge([paint(new THREE.CylinderGeometry(r1, r2, l, 10, 1, true).translate(0, -l / 2, 0), col), ball(r1, 0, 0, 0, col, 1, 10), ball(r2, 0, -l, 0, col, 1, 10)])), pie = merge([paint(new THREE.CapsuleGeometry(.045, .13, 4, 10).rotateX(Math.PI / 2).scale(1, .8, 1).translate(0, -.03, .05), '#2a211b'), box(.1, .02, .08, 0, -.078, .06, '#555')]);
+  if (!c.pier) c.pier = [1, -1].map(s => { const q = [0, 1, 2].map(() => { const m = new THREE.Mesh(piel[0], inMat); m.castShadow = true; m.position.x = s * .1; c.driver.add(m); return m; }); return { s, q }; });
+  const viejas = new Set(c.pier.flatMap(p => p.q.map(m => m.geometry))); for (const p of c.pier) [piel[0], piel[1], pie].forEach((g, i) => p.q[i].geometry = g); for (const g of viejas) if (!piel.includes(g) && g !== pie) g.dispose();
+}
+function pedalea(c, dt) {
+  const da = c.mode === 'player' ? c.acc > .1 : c.v > .3; if (da) c.ped = (c.ped || 0) + c.v * dt * 1.35; c.biela.rotation.x = c.ped || 0; if (!c.driver.visible) return;
+  for (const { s, q } of c.pier) { const t = (c.ped || 0) + (s < 0 ? Math.PI : 0), hy = .99, hz = -.15, ay = EJE + BIELA * Math.cos(t) + .088, az = BIELA * Math.sin(t) - .06, dy = hy - ay, dz = az - hz, d = Math.min(Math.hypot(dy, dz), MUS + ESP - .004), f = Math.atan2(dz, dy) + Math.acos((MUS * MUS + d * d - ESP * ESP) / (2 * MUS * d)), ky = hy - Math.cos(f) * MUS, kz = hz + Math.sin(f) * MUS;
+    q[0].position.y = hy; q[0].position.z = hz; q[0].rotation.x = -f; q[1].position.y = ky; q[1].position.z = kz; q[1].rotation.x = -Math.atan2(az - kz, ky - ay); q[2].position.y = ay; q[2].position.z = az; q[2].rotation.x = .12 + Math.sin(t) * .16; }
+}
+export function setDriver(c, o) { c.driver.geometry.dispose(); c.driver.geometry = rider(c.T, c.type, o); if (c.type === 'bici') piernas(c, o); }
 export function makeCar(scene, type, color) {
   const T = TYPES[type], [c1, c2] = type === 'lada' ? [color || pick(LC), '#333'] : type === 'guagua' ? [pick(['#2f6fb5', '#d8443a', '#e9b92f']), '#f4f1e8'] : type === 'patrulla' ? ['#f4f5f6', '#1c4fa8'] : color || pick(CC);
   const G = model(type, c1, c2), grp = new THREE.Group(), tilt = new THREE.Group(); grp.add(tilt);
@@ -140,14 +157,15 @@ export function makeCar(scene, type, color) {
   let siren = null;
   if (type === 'patrulla') { tilt.add(new THREE.Mesh(rbox(1, .07, .24, 0, 1.49, -.25, '#333', .02), carMat)); siren = [-1, 1].map(s => { const m = new THREE.Mesh(new RoundedBoxGeometry(.44, .14, .22, 2, .05), new THREE.MeshBasicMaterial({ color: s < 0 ? '#1346ff' : '#ff1a1a' })); m.material.color.multiplyScalar(2.5); m.position.set(s * .25, 1.57, -.25); tilt.add(m); return m; }); }
   scene.add(grp);
-  return { type, T, grp, tilt, ws, wr, beam, siren, driver, x: 0, z: 0, h: 0, v: 0, lat: 0, yaw: 0, steer: 0, mode: 'parked', stuck: 0, r: T.W / 2 + .1, half: T.L / 2 - T.W / 2, off: big ? [-3.8, -1.3, 1.3, 3.8] : [-(T.L / 2 - T.W / 2), 0, T.L / 2 - T.W / 2] };
+  const extra = {}; if (type === 'bici') { const g = new THREE.Mesh(merge([paint(new THREE.TorusGeometry(.085, .012, 6, 20).rotateY(Math.PI / 2).translate(.06, 0, 0), CHROME), ...[1, -1].map(s => box(.02, BIELA, .025, s * .075, s * BIELA / 2, 0, CHROME)), ...[1, -1].map(s => box(.1, .02, .02, s * .11, s * BIELA, 0, '#555'))]), wheelMat); g.position.y = EJE; tilt.add(g); extra.biela = g; extra.driver = driver; piernas(extra, {}); extra.ped = rnd() * 6; }
+  return { ...extra, type, T, grp, tilt, ws, wr, beam, siren, driver, x: 0, z: 0, h: 0, v: 0, lat: 0, yaw: 0, steer: 0, mode: 'parked', stuck: 0, r: T.W / 2 + .1, half: T.L / 2 - T.W / 2, off: big ? [-3.8, -1.3, 1.3, 3.8] : [-(T.L / 2 - T.W / 2), 0, T.L / 2 - T.W / 2] };
 }
 export function syncCar(c, dt) {
   c.driver.visible = c.mode === 'player' ? !c.T.open : c.mode !== 'parked' && !c.empty;
   c.grp.position.set(c.x, 0, c.z); c.grp.rotation.y = c.h;
   for (const w of c.ws) { w.w.rotation.x += c.v * dt / c.wr; if (w.front) w.p.rotation.y = -c.steer * .55; } const bici = c.type === 'bici';
   const tr = bici ? THREE.MathUtils.clamp(-c.yaw * c.v * .035, -.3, .3) : THREE.MathUtils.clamp(c.yaw * c.v * .004, -.07, .07), tp = THREE.MathUtils.clamp(-(c.acc || 0) * .004, -.04, .04);
-  c.tilt.rotation.z += (tr - c.tilt.rotation.z) * Math.min(1, dt * 8); if (bici) for (const w of c.ws) { w.p.rotation.z = c.tilt.rotation.z; w.p.position.x = -c.tilt.rotation.z * .34; } c.tilt.rotation.x += (tp - c.tilt.rotation.x) * Math.min(1, dt * 6);
+  c.tilt.rotation.z += (tr - c.tilt.rotation.z) * Math.min(1, dt * 8); if (bici) pedalea(c, dt); if (bici) for (const w of c.ws) { w.p.rotation.z = c.tilt.rotation.z; w.p.position.x = -c.tilt.rotation.z * .34; } c.tilt.rotation.x += (tp - c.tilt.rotation.x) * Math.min(1, dt * 6);
 }
 
 export { People };
