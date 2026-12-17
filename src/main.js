@@ -231,11 +231,17 @@ function stepPed(p, dt) {
 const keys = {}, press = {}; let yaw = Math.PI * .82, pitch = .16, camIdle = 0, shake = 0, dist = 5, drag = false, big = false;
 addEventListener('keydown', e => { if (['Space', 'ArrowUp', 'ArrowDown', 'Tab', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (!e.repeat) press[e.code] = true; keys[e.code] = true; if (e.code === 'Enter' && G.state === 'pause') play(); }); addEventListener('keyup', e => keys[e.code] = false); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 const look = (x, y) => { yaw -= x * .0024; pitch = clamp(pitch + y * .002, -.25, 1.1); camIdle = 0; };
-addEventListener('mousemove', e => { if (G.state === 'play' && (document.pointerLockElement || drag)) look(e.movementX, e.movementY); }); $('c').addEventListener('mousedown', () => { drag = true; if (G.state === 'play') { press.Click = true; lock(); } }); addEventListener('mouseup', () => drag = false); addEventListener('wheel', e => dist = clamp(dist + Math.sign(e.deltaY) * .6, 3, 12));
-let hadLock = false; const lock = () => { try { const r = $('c').requestPointerLock(); r && r.catch && r.catch(() => { }); } catch { } };
-document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) hadLock = true; else if (hadLock && G.state === 'play') pause(); });
+// ratón libre por defecto: gira al moverlo y sigue girando junto al borde; capturarlo es opcional (menú de pausa)
+let borde = 0; const preso = () => save.raton === 'capturado', escena = () => !!(G.dlg || talk.film);
+addEventListener('mousemove', e => { if (G.state !== 'play') return; const l = document.pointerLockElement, f = e.clientX / innerWidth; borde = l || preso() ? 0 : f < .07 ? f / .07 - 1 : f > .93 ? (f - .93) / .07 : 0; if (!escena() && (l || drag || !preso())) look(clamp(e.movementX, -250, 250), clamp(e.movementY, -250, 250)); }); document.addEventListener('mouseleave', () => borde = 0);
+$('dlg').addEventListener('mousedown', e => { const li = e.target.closest('li'); if (li) press['Digit' + ([...li.parentNode.children].indexOf(li) + 1)] = true; else press.Click = true; }); $('c').addEventListener('mousedown', () => { drag = true; if (G.state === 'play') { press.Click = true; lock(); } }); addEventListener('mouseup', () => drag = false); addEventListener('wheel', e => dist = clamp(dist + Math.sign(e.deltaY) * .6, 3, 12));
+let hadLock = false, suelto = false; const lock = () => { if (!preso() || escena()) return; suelto = false; try { const r = $('c').requestPointerLock(); r && r.catch && r.catch(() => { }); } catch { } };
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) hadLock = true; else if (hadLock && G.state === 'play' && !suelto) pause(); });
+function atrapa() { const l = document.pointerLockElement; if (l && (escena() || !preso())) { suelto = true; document.exitPointerLock(); } else if (!l && suelto && !escena() && G.state === 'play') lock(); }
+addEventListener('keydown', e => { if (e.code === 'Escape' && !e.repeat) { if (G.state === 'play') pause(); else if (G.state === 'pause') play(); } });
+const raton = () => $('raton').textContent = 'Ratón: ' + (preso() ? 'capturado' : 'libre'); raton(); $('raton').onclick = () => { save.raton = preso() ? '' : 'capturado'; persist(); raton(); };
 function play(id) { if (G.state === 'menu') { cam.user = 0; if (typeof id === 'string') { talk.start(id); yaw = { yosvany: Math.PI / 2, dayana: Math.PI / 2, nino: Math.PI }[id] ?? yaw; } else { yaw = Math.PI * .5; say('Cuca', '¡Asere, ven acá! Párate en el círculo verde, que tengo un mandado para ti.'); } } G.state = 'play'; hadLock = false; document.body.className = 'play'; startAudio(); talk.sigue(); lock(); last = performance.now(); }
-function pause() { G.state = 'pause'; document.body.className = 'pause'; talk.shut(); document.exitPointerLock && document.exitPointerLock(); }
+function pause() { G.state = 'pause'; borde = 0; document.body.className = 'pause'; talk.shut(); document.exitPointerLock && document.exitPointerLock(); }
 $('cont').onclick = () => play(); $('libre').onclick = () => play();
 const toMenu = () => { talk.quit(); G.mission = null; rider.show = false; G.stars = 0; if (me.car) leave(true); people.look(me, { skin: '#a86f48', shirt: '#fff', pant: '#c9b48a', hair: '#16100c', hat: true }); me.look = null; Object.assign(me, { x: 12, z: -11.3, y: 0, v: 0 }); Object.assign(mine, { x: 20, z: -7.7, h: Math.PI / 2, v: 0, lat: 0, mode: 'parked' }); G.hour = 16.8; G.state = 'menu'; document.body.className = 'menu'; cards(); };
 $('fin').onclick = $('salir').onclick = toMenu;
@@ -319,7 +325,7 @@ function view(dt) {
 }
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now; if (G.manual) return;
-  if (G.state === 'play') { const n = dt > .025 ? 2 : 1; for (let i = 0; i < n; i++) sim(dt / n); stepCam(dt); view(dt); hud(dt); }
+  if (G.state === 'play') { atrapa(); if (borde && !me.car && !escena()) look(borde * dt * 900, 0); const n = dt > .025 ? 2 : 1; for (let i = 0; i < n; i++) sim(dt / n); stepCam(dt); view(dt); hud(dt); }
   else if (G.state === 'menu') { G.t += dt; for (const c of cars) if (c.mode === 'ai') stepTraffic(c, dt); for (const p of people.list) stepPed(p, dt); const a = G.t * .045; cam.position.set(-4 + Math.sin(a) * 14, 7.5 + Math.sin(a * 2), -30 - Math.cos(a) * 3); cam.lookAt(26, 4.5, 12); view(dt); }
   tickAudio({ paused: G.state !== 'play', inCar: !!me.car, speed: me.car ? Math.abs(me.car.v) : 0, throttle: G.thr || 0, storm: G.storm, sea: Math.max(0, me.z - WALL_Z), siren: G.stars >= 1 ? clamp(1 - (G.near || 999) / 90, 0, 1) : 0 });
   const real = now - antes; antes = now; if (G.state === 'play' && document.hasFocus() && real < 120 && !(G.fade > 0)) calidad(real);

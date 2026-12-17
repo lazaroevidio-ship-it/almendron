@@ -24,7 +24,7 @@ export const sfx = {
   trueno() { if (A) { hit(A.currentTime + .3, 2.6, .9, 130, 'lowpass'); hit(A.currentTime + .25, .5, .35, 900, 'lowpass'); } },
   step() { if (A) hit(A.currentTime, .05, .1, 900, 'lowpass'); }
 };
-let pista = null;
+let pista = null, onda = null; export const preparaTema = () => { onda = onda || compone(); }; // se calcula en el menú, para no congelar el arranque de la película
 function compone() { // guitarra de cuerdas pulsadas (Karplus-Strong) y un colchón suave, en la menor
   const sr = 22050, D = 64, out = new Float32Array(sr * D), bar = 3.3, hz = m => 440 * 2 ** ((m - 69) / 12);
   const toca = (m, t, v, dur = 2.6) => { const n = Math.round(sr / hz(m)), b = new Float32Array(n); let lp = 0; for (let i = 0; i < n; i++) { lp += ((Math.random() * 2 - 1) - lp) * .42; b[i] = lp; } const i0 = Math.floor((t + Math.random() * .018) * sr), N = Math.min(out.length - i0, dur * sr); let j = 0; for (let i = 0; i < N; i++) { const k = (j + 1) % n, y = b[j]; b[j] = (b[j] + b[k]) * .4985; j = k; out[i0 + i] += y * v * Math.min(1, (N - i) / 3000); } };
@@ -32,11 +32,10 @@ function compone() { // guitarra de cuerdas pulsadas (Karplus-Strong) y un colch
   const Am = [45, 57, 60, 64, 69], Dm = [50, 57, 62, 65, 69], E7 = [40, 56, 59, 62, 64], F = [41, 57, 60, 65, 69], C = [48, 55, 60, 64, 67], Gg = [43, 55, 59, 62, 67], A = [45, 57, 61, 64, 69];
   const AC = [Am, Am, Dm, Am, F, C, E7, Am, Dm, Am, F, Gg, C, E7, F, Gg, A, A], MEL = [[76], [72, 71], [69, 74], [72], [72, 69], [67, 72], [71, 68], [69], [77, 76], [76, 72], [72, 77], [74, 79], [79, 76], [76, 80], [81, 77], [79, 83], [81, 85], [88]];
   AC.forEach((c, b) => { const t = .4 + b * bar, u = bar / 8, fin = b === AC.length - 1; if (fin) c.forEach((m, i) => toca(m, t + i * .07, .5, 5)); else [0, 2, 3, 4, 2, 3, 4, 3].forEach((k, i) => toca(c[k], t + i * u, i ? .26 + (i % 4 === 0 ? .08 : 0) : .52)); MEL[b].forEach((m, i) => toca(m, t + i * bar / 2 + (i ? u : 0), .5, 3)); if (b > 3) { const v = .012 + Math.min(.03, (b - 4) * .0028); cuerda(c[1], t, bar + .9, v); cuerda(c[3], t, bar + .9, v * .8); if (b > 9) cuerda(c[4] + 12, t, bar + .9, v * .42); } });
-  const buf = A0().createBuffer(1, out.length, sr), d = buf.getChannelData(0); let pk = 0; for (const q of out) pk = Math.max(pk, Math.abs(q)); for (let i = 0; i < out.length; i++) d[i] = out[i] / pk * .8; return buf;
+  const d = new Float32Array(out.length); let pk = 0; for (const q of out) pk = Math.max(pk, Math.abs(q)); for (let i = 0; i < out.length; i++) d[i] = out[i] / pk * .8; return d;
 }
-const A0 = () => A;
 export function temaSintetico(v) { // misma forma que un Audio: volume, play y pause
-  startAudio(); pista = pista || compone(); const g = G(v), seco = A.createGain(), eco = A.createConvolver(), n = A.sampleRate * 2.2, ir = A.createBuffer(2, n, A.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3.2; } eco.buffer = ir; const mj = A.createGain(); mj.gain.value = .32; seco.connect(g); seco.connect(eco).connect(mj).connect(g);
+  startAudio(); if (!pista) { preparaTema(); pista = A.createBuffer(1, onda.length, 22050); pista.copyToChannel(onda, 0); } const g = G(v), seco = A.createGain(), eco = A.createConvolver(), n = A.sampleRate * 2.2, ir = A.createBuffer(2, n, A.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3.2; } eco.buffer = ir; const mj = A.createGain(); mj.gain.value = .32; seco.connect(g); seco.connect(eco).connect(mj).connect(g);
   let s = null, t0 = 0, at = 0; const o = { get volume() { return v; }, set volume(x) { v = x; g.gain.setTargetAtTime(x, A.currentTime, .05); }, play() { if (!s) { s = A.createBufferSource(); s.buffer = pista; s.connect(seco); s.start(0, at); t0 = A.currentTime - at; } return Promise.resolve(); }, pause() { if (s) { at = Math.min(A.currentTime - t0, pista.duration); s.stop(); s.disconnect(); s = null; } } }; return o;
 }
 export const toggleRadio = () => (radioOn = !radioOn);

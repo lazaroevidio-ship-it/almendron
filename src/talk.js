@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { STORIES, WHO, CHAT } from './story.js';
 import { box, cyl, merge, paint, clamp } from './world.js';
 import { makeSea } from './sea.js';
-import { temaSintetico } from './audio.js';
+import { temaSintetico, preparaTema } from './audio.js';
 const $ = id => document.getElementById(id), hyp = Math.hypot;
 
 // ---------- voces grabadas (carpeta audio/) ----------
@@ -16,7 +16,7 @@ function lee(who, text) {
   const nota = v => (/natural|online|neural/i.test(v.name) ? 6 : 0) + (/CU/i.test(v.lang) ? 5 : /MX|US|419|VE|CO|PR|DO/i.test(v.lang) ? 2 : 0) + ((fem ? MUJER : HOMBRE).test(v.name) ? 8 : (fem ? HOMBRE : MUJER).test(v.name) ? -4 : 0); const v = vs.sort((a, b) => nota(b) - nota(a))[0], u = new SpeechSynthesisUtterance(text.replace(/[«»]/g, '').replace(/…/g, ', '));
   if (v) u.voice = v; u.lang = v ? v.lang : 'es-US'; const buena = v && /natural|online|neural/i.test(v.name), cae = v && !fem && !HOMBRE.test(v.name); u.rate = who === 'Narrador' ? .92 : 1; u.pitch = buena ? 1 : cae ? .72 : Math.max(.8, Math.min(1.2, w.p || 1)); const o = { sint: true, ended: false, pause() { o.ended = true; S.cancel(); } }; u.onend = u.onerror = () => { o.ended = true; }; S.cancel(); S.speak(u); o.u = u; return o;
 }
-if (window.speechSynthesis) speechSynthesis.getVoices();
+if (window.speechSynthesis) speechSynthesis.getVoices(); if (!VOCES.has('tema')) setTimeout(preparaTema, 900);
 function speak(who, text, on) { calla(); const k = hash(who + '|' + text); if (!on) return null; if (!VOCES.has(k)) return voz = lee(who, text); voz = new Audio('audio/' + k + '.mp3'); voz.play().catch(() => { }); return voz; }
 const musica = (n, v) => { if (tema) { tema.pause(); tema = null; } if (n && VOCES.has(n)) { tema = new Audio('audio/' + n + '.mp3'); tema.volume = v; tema.play().catch(() => { }); } else if (n) { try { tema = temaSintetico(v); tema.play(); } catch { tema = null; } } return tema; };
 
