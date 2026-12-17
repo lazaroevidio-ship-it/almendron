@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Almendrón · Una vuelta por La Habana</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#12262e;color:#fff;font:16px/1.4 "Segoe UI",system-ui,sans-serif}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:#12262e;z-index:9;font-size:20px}
+.hud{position:fixed;opacity:0;transition:opacity .4s;pointer-events:none;text-shadow:0 1px 3px rgba(0,0,0,.75)}.play .hud{opacity:1}
+#tl{top:22px;left:26px;max-width:46vw}#obj{font-size:18px;font-weight:600}#time{font-size:38px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}#time.low{color:#ff6a55}
+#tr{top:18px;right:26px;text-align:right}#tr .m{font-size:32px;font-weight:700;font-variant-numeric:tabular-nums;color:#ffe08a;line-height:1.15}#tr small{font-size:15px;opacity:.95}
+#stars{font-size:30px;color:#ffd23c;letter-spacing:3px;height:38px}#stars i{color:rgba(255,255,255,.3);font-style:normal}#stars.hid{animation:b .5s infinite alternate}@keyframes b{to{opacity:.35}}
+#map{left:24px;bottom:24px;width:200px;height:200px;border-radius:50%;box-shadow:0 0 0 4px rgba(15,25,30,.75),0 4px 18px rgba(0,0,0,.4)}
+#speed{right:30px;bottom:24px;text-align:right}#kmh{font-size:60px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+#prompt{left:50%;bottom:120px;transform:translateX(-50%);background:rgba(12,24,30,.8);padding:10px 18px;border-radius:8px;max-width:70vw;text-align:center}
+kbd{font:700 14px "Segoe UI",sans-serif;background:#fff;color:#14252c;border-radius:5px;padding:3px 9px;margin-right:4px;text-shadow:none}
+#toast{position:fixed;top:24%;left:50%;transform:translate(-50%,-12px);opacity:0;transition:.35s;text-align:center;pointer-events:none;text-shadow:0 2px 8px rgba(0,0,0,.8)}#toast.on{opacity:1;transform:translate(-50%,0)}#toast b{display:block;font:700 42px Georgia,serif}#toast.good b{color:#ffe08a}#toast span{font-size:19px}
+#say{position:fixed;bottom:50px;left:50%;transform:translateX(-50%);opacity:0;transition:opacity .3s;font-size:20px;max-width:56vw;text-align:center;pointer-events:none;text-shadow:0 1px 4px #000,0 0 10px rgba(0,0,0,.7)}#say.on{opacity:1}#say b{color:#ffe08a}
+#bigmap{position:fixed;inset:0;margin:auto;display:none;border-radius:10px;box-shadow:0 10px 60px rgba(0,0,0,.6);max-width:92vw;max-height:88vh}
+.scr{position:fixed;inset:0;display:none;padding:0 7vw;flex-direction:column;justify-content:center;align-items:flex-start;background:linear-gradient(90deg,rgba(10,26,34,.86),rgba(10,26,34,.45) 45%,transparent 75%)}
+body.menu #menu,body.pause #pause{display:flex}h1{font:700 clamp(54px,8.4vw,120px)/.95 Georgia,serif;margin:0;color:#ffd9a0}h2{font:700 56px Georgia,serif;margin:0 0 8px}.scr p{font-size:20px;margin:12px 0 26px;max-width:30em}
+button{font:700 20px "Segoe UI",sans-serif;background:#e83e8c;color:#fff;border:0;border-radius:8px;padding:14px 34px;cursor:pointer}button:hover{background:#f4579e}button:focus-visible{outline:3px solid #fff;outline-offset:3px}button.b{background:none;font-size:16px;padding:12px 0;opacity:.85;text-decoration:underline}
+dl{display:grid;grid-template-columns:auto 1fr;gap:9px 14px;margin:30px 0 0;font-size:16px}dt{text-align:right}dd{margin:0;align-self:center}
+</style></head><body class="menu"><canvas id="c"></canvas>
+<div class="hud" id="tl"><div id="obj"></div><div id="time"></div></div>
+<div class="hud" id="tr"><div class="m"><span id="money">0</span> pesos</div><small><span id="clock"></span> · cafecitos <span id="cafes"></span></small><div id="stars"></div></div>
+<canvas class="hud" id="map" width="300" height="300"></canvas><div class="hud" id="speed"><div id="kmh">0</div>km/h</div><div class="hud" id="prompt"></div>
+<div id="say"></div><div id="toast"></div><canvas id="bigmap" width="1000" height="850"></canvas>
+<section class="scr" id="menu"><h1>Almendrón</h1><p>Una vuelta por La Habana: maneja, haz mandados y que no te coja la policía.</p><button id="go">Jugar</button>
+<dl><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Caminar o manejar</dd><dt><kbd>Ratón</kbd></dt><dd>Mirar; la rueda acerca y aleja</dd><dt><kbd>E</kbd></dt><dd>Montarse o bajarse del carro</dd><dt><kbd>F</kbd></dt><dd>Aceptar una misión</dd><dt><kbd>Mayús</kbd></dt><dd>Correr</dd><dt><kbd>Espacio</kbd></dt><dd>Saltar; en el carro, freno de mano</dd><dt><kbd>H</kbd><kbd>R</kbd><kbd>M</kbd></dt><dd>Claxon, radio y mapa</dd><dt><kbd>Esc</kbd></dt><dd>Pausa</dd></dl></section>
+<section class="scr" id="pause"><h2>En pausa</h2><p>Tu dinero y tus cafecitos quedan guardados en este navegador.</p><button id="cont">Seguir jugando</button><button class="b" id="reset">Empezar de cero</button></section>
+<div id="load">Cargando La Habana…</div>
+<script>/*JS*/</script></body></html>
